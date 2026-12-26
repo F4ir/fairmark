@@ -1,0 +1,18 @@
+FAIRMARK INSTALLEREN (Edge, Chrome of Brave)
+
+1. Pak de zip uit. Zet de map FairMark op een plek waar hij kan blijven staan, bijvoorbeeld in Documenten.
+2. Typ in de adresbalk: edge://extensions (of chrome://extensions, brave://extensions)
+3. Zet "Ontwikkelaarsmodus" aan.
+4. Klik op "Uitgepakte extensie laden" en kies de map FairMark.
+5. Klik op het puzzelstukje naast de adresbalk en zet FairMark vast.
+
+GEBRUIKEN
+
+- Open een advertentie op Marktplaats, Tweakers of eBay en klik op het icoon.
+- Klik op "Open en lees" om ook op Tweakers en eBay te kijken.
+- Klik op het belletje om een product in de gaten te houden. Je krijgt een melding als hij goedkoop genoeg is.
+- Klik op het tandwiel voor je postcode en de andere instellingen.
+
+FairMark schat. Kijk altijd zelf goed voordat je iets koopt.
+
+made by F4ir

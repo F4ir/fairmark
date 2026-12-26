@@ -1,0 +1,38 @@
+// Settings and storage. Everything stays in this browser.
+export const api = globalThis.browser?.runtime ? globalThis.browser : globalThis.chrome;
+export const FIREFOX = /^moz-/.test(api?.runtime?.getURL?.('') ?? '');
+export const SITES = ['marktplaats', '2dehands', 'tweakers', 'pricewatch', 'ebay'];
+export const NAMES = { marktplaats: 'Marktplaats', '2dehands': '2dehands', tweakers: 'Tweakers', pricewatch: 'Pricewatch', ebay: 'eBay', shop: 'Webshop' };
+export const RADII = [0, 5, 10, 15, 25, 50, 75, 100, 150];
+
+export const DEFAULTS = {
+  lang: 'auto', theme: 'dark', postcode: '', land: 'nl', radius: 0, sendFar: true,
+  sites: { marktplaats: true, '2dehands': false, tweakers: true, pricewatch: true, ebay: true }, auto: true,
+  minState: 2, noParts: true, sameKit: true, maybe: false, reserved: false, abroad: true,
+  get: 'any', addShip: true, minRating: 0, unknownSeller: true, minPrice: 0, maxPrice: 0, skip: '', warn: true, news: true, watch: true, hours: { from: 8, to: 22 },
+};
+const one = (...a) => v => a.includes(v), bool = v => typeof v === 'boolean', whole = max => v => Number.isInteger(v) && v >= 0 && v <= max;
+const CHECK = {
+  lang: one('auto', 'nl', 'en'), theme: one('auto', 'dark', 'light'), postcode: v => typeof v === 'string' && /^(\d{4}\s?([A-Za-z]{2})?)?$/.test(v), land: one('nl', 'be'), radius: v => RADII.includes(v), sendFar: bool, auto: bool,
+  minState: one(0, 1, 2, 3, 4), noParts: bool, sameKit: bool, maybe: bool, reserved: bool, abroad: bool, get: one('any', 'pickup', 'send'), addShip: bool, minRating: one(0, 3.5, 4, 4.5, 4.8), unknownSeller: bool, minPrice: whole(1e6), maxPrice: whole(1e6), skip: v => typeof v === 'string' && v.length <= 300, warn: bool, news: bool, watch: bool, hours: v => !!v && [v.from, v.to].every(h => Number.isInteger(h) && h >= 0 && h <= 23),
+};
+// Whatever is stored or imported, only what fits gets through.
+export function clean(raw) {
+  const c = structuredClone(DEFAULTS), r = raw && typeof raw === 'object' ? raw : {}; for (const k in CHECK) if (Object.hasOwn(r, k) && CHECK[k](r[k])) c[k] = k === 'hours' ? { from: r[k].from, to: r[k].to } : r[k];
+  for (const s of SITES) if (typeof r.sites?.[s] === 'boolean') c.sites[s] = r.sites[s]; return c;
+}
+export const getCfg = async () => clean((await api.storage.local.get('cfg').catch(() => ({}))).cfg);
+// One after the other, also when the window and the background are both busy, so they do not undo each other.
+export const locked = fn => navigator.locks.request('fairmark-store', fn);
+export const setCfg = change => locked(async () => { const c = clean({ ...await getCfg(), ...change }); await api.storage.local.set({ cfg: c }); return c; });
+
+const text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', int = v => Number.isFinite(v) ? Math.round(v) : null;
+export const link = u => { try { return new URL(u).protocol === 'https:' ? new URL(u).href : ''; } catch { return ''; } };
+export const LIMIT = 200;
+export function cleanSaved(list) {
+  const seen = new Set(); return (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object' && link(x.url) && text(x.title, 300)).map(x => ({ key: text(x.key, 80) || link(x.url), url: link(x.url), site: text(x.site, 20), title: text(x.title, 300), term: text(x.term, 120), cents: int(x.cents), total: int(x.total), kind: text(x.kind, 10), state: [0, 1, 2, 3, 4].includes(x.state) ? x.state : null, km: int(x.km), place: text(x.place, 80), verdict: text(x.verdict, 12), normal: int(x.normal), fresh: int(x.fresh), rating: Number.isFinite(x.rating) ? x.rating : null, percent: Number.isFinite(x.percent) ? x.percent : null, at: int(x.at) ?? 0, was: (Array.isArray(x.was) ? x.was : []).filter(w => Array.isArray(w) && int(w[0]) && int(w[1]) != null).slice(-20), note: text(x.note, 300) })).filter(x => !seen.has(x.key) && seen.add(x.key)).slice(0, LIMIT);
+}
+export const getSaved = async () => cleanSaved((await api.storage.local.get('saved').catch(() => ({}))).saved);
+export const setSaved = change => locked(async () => { const s = cleanSaved(change(await getSaved())); await api.storage.local.set({ saved: s }); return s; });
+export const isNl = c => c.lang === 'nl' || c.lang === 'auto' && /^nl/i.test(api.i18n?.getUILanguage?.() ?? navigator.language ?? '');
+export const applyTheme = c => { document.documentElement.dataset.theme = c.theme === 'auto' ? matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark' : c.theme; };
