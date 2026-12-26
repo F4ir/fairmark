@@ -6,18 +6,24 @@ const UNIT = /^(gb|tb|mb|gig|terabyte|gigabyte|mhz|ghz|hz|w|watt|v|volt|mah|ah|i
 const SPEC = /^(\d+([.,]\d+)?(gb|tb|mb|gig|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|zoll|mm|cm|km|kg|gr|l|liter|fps|mp|bit|st|bay|core|rpm|jaar|%|"|e|de|ste|nd|rd|th)|\d+x\d+(x\d+)?|\d{1,3}[xk]|x\d+|\d+[.,]\d+)$/;
 const YEAR = /^(19[5-9]\d|20[0-4]\d)$/;
 
+// A lens is its length and its opening: "50mm f/1.8", "24-70mm F2.8" become one word.
+const GLASS = /\b(\d{1,3})(?:\s?-\s?(\d{2,3}))?\s?mm\b(?:\s*(?:f\s?\/?\s?|1\s?:\s?)?(\d{1,2}(?:[.,]\d)?)(?:\s?-\s?\d(?:[.,]\d)?)?(?![\d.,]*\s?(?:mm|cm|x|inch|gb|tb|mp|m)\b))?/g, CAM = /\b(canon|nikon|nikkor|sony|sigma|tamron|tokina|fuji\w*|zeiss|leica|panasonic|lumix|olympus|samyang|viltrox|lens|lenzen|objectief|objektiv)\b/;
+const glass = s => CAM.test(s) ? s.replace(GLASS, (m, a, b, f) => ` ${a}${b ? 'to' + b : ''}mm${f ? 'f' + f.replace(',', '.').replace(/\.0$/, '') : ''} `) : s;
+export const isLens = b => /^\d+(to\d+)?mm(f[\d.]+)?$/.test(b ?? '');
 // One name for things people write in different ways.
-const same = s => s
+const same = s => glass(s)
+  .replace(/\b(g[a-z]{2,3})\s?(10[.,]8|12|14[.,]4|18|36)\s?v?(?:-li)?\s?-\s?(\d{1,3})(?:\s?c)?\b/g, '$1$2v$3')
   .replace(/\bplay\s*station\b/g, 'playstation').replace(/\bps\s?-?([1-5])\b/g, 'playstation $1').replace(/\bplaystation([1-5])\b/g, 'playstation $1')
   .replace(/\bair\s+pods?\b/g, 'airpods').replace(/\bmac\s+book\b/g, 'macbook').replace(/\bi\s+phone\b/g, 'iphone').replace(/\bmark\s+(i{1,3}|iv|[2-5])\b/g, (_, n) => ' mk' + ({ i: 1, ii: 2, iii: 3, iv: 4 }[n] ?? n))
-  .replace(/\b(\d)(?:nd|rd|th|e|de|st)\s+(?:gen(?:eration|eratie)?|generatie)\b/g, ' gen$1 ').replace(/\bgen(?:eration|eratie|\.)?\s*([1-9])\b/g, ' gen$1 ')
-  .replace(/\bseries\s+([xs])\b/g, 'series$1').replace(/\bxbox\s+one\s+([xs])\b/g, 'xbox one$1').replace(/\bryzen\s+[3579]\s+(?=\d{4})/g, 'ryzen ')
+  .replace(/\b(\d{1,2})(?:nd|rd|th|e|de|st)\s+(?:gen(?:eration|eratie)?|generatie)\b/g, ' gen$1 ').replace(/\bgen(?:eration|eratie|\.)?\s*([1-9]\d?)\b/g, ' gen$1 ')
+  .replace(/\b(ipad(?:\s+(?:air|mini))?)\b(?!\s+\d\b)([^+&]*?)\bgen([1-9])\b/g, '$1 $3 $2').replace(/\bquiet\s?comfort\s+(\d+)/g, 'qc$1').replace(/\be[\s-]bikes?\b/g, 'ebike').replace(/\b(airpods(?:\s+(?:pro|max))?|(?:apple\s+)?pencil)\s+([1-9])\b(?!\s*(?:x|st|stuks))/g, '$1 gen$2').replace(/\bserie\b/g, 'series').replace(/\bapple\s+watch\s+(\d{1,2})\b(?!\s*mm)(?:\s+series\b)?/g, 'apple watch series $1').replace(/\blenovothinkpad\b/g, 'lenovo thinkpad').replace(/\bx1\s+(carbon|yoga|nano|extreme|tablet)\b/g, 'x1$1').replace(/\bjoy[\s-]*cons?\b/g, 'joycon').replace(/\b(nintendo\s+switch)\s+1\b/g, '$1').replace(/\bseries\s+([xs])\b/g, 'series$1').replace(/\bxbox\s+one\s+([xs])\b/g, 'xbox one$1').replace(/\bryzen\s+[3579]\s+(?=\d{4})/g, 'ryzen ')
+  .replace(/^(?=.*\b(?:elitedesk|prodesk|eliteone|proone|elitebook|probook|zbook)\b)(.*)$/s, x => x.replace(/\bg\s?(\d{1,2})\b/g, ' gen$1 '))
   .replace(/\bdisk\s*station\b/g, 'diskstation').replace(/\bdisk\s+less\b/g, 'diskless').replace(/(\d)\s+\+(?=\s*$|\s*[,(-]|\s+(?:nas|diskstation|diskless|met|zonder|incl\w*|excl\w*|with|without|mit|ohne|server)\b)/g, '$1+').replace(/(\d)\s+plus\b/g, '$1+');
 
 export function tokens(title) {
   const raw = same(plain(title)).replace(/(\d),(\d)/g, '$1.$2').replace(/€\s*[\d.,]+-?/g, ' ').replace(/&amp;/g, '&');
   return (raw.match(/[a-z0-9][a-z0-9.+"%]*|\+|&/g) ?? []).map(t => t.replace(/\.+$/, '').replace(/^\+(.)/, '$1')).filter(Boolean)
-    .flatMap(t => /^[a-z]+\+[a-z]/.test(t) ? t.split('+') : [t]);
+    .flatMap(t => /^[a-z]+\+[a-z]/.test(t) ? t.split('+').flatMap((x, i) => i ? ['+', x] : [x]) : [t]);
 }
 const isSpec = (t, i) => SPEC.test(t[i]) || YEAR.test(t[i]) || UNIT.test(t[i]) && i > 0 && /^\d+([.]\d+)?$/.test(t[i - 1]) || /^\d+([.]\d+)?$/.test(t[i]) && UNIT.test(t[i + 1] ?? '');
 
@@ -26,10 +32,10 @@ function suffix(s) {
   return out;
 }
 // ds214play is ds214 + play, but 1000xm4 stays whole.
-const split = c => { const m = /^([a-z]*\d+)([a-z+]*)$/.exec(c); return m ? { base: m[1], vars: suffix(m[2]) } : { base: c.replace(/\++$/, ''), vars: /\+$/.test(c) ? ['+'] : [] }; };
+const split = c => { if (isLens(c)) return { base: c, vars: [] }; const m = /^([a-z]*\d+)([a-z+]*)$/.exec(c); return m ? { base: m[1], vars: suffix(m[2]) } : { base: c.replace(/\++$/, ''), vars: /\+$/.test(c) ? ['+'] : [] }; };
 // The words right after the model: "13 Pro Max", "214 play".
 function after(t, i) {
-  const v = []; for (; i < t.length; i++) { if (/^gen\d$/.test(t[i])) v.push(t[i]); else if (t[i] === '+') break; // a plus on its own means "and"
+  const v = []; for (; i < t.length; i++) { if (/^gen\d+$/.test(t[i])) v.push(t[i]); else if (t[i] === '+' || t[i] === 'plus' && PART.test(t[i + 1] ?? '')) break; // a plus on its own means "and"
      else if (VARIANT.has(t[i])) v.push(VARIANT.get(t[i])); else if (/^([45]g|disc|diskstation|edition|\d+(gb|tb))$/.test(t[i]) || COLORS.has(t[i])) continue; else break; } return v;
 }
 const uniq = a => [...new Set(a)].sort();
@@ -52,74 +58,111 @@ export function textDisks(text) {
   const p = plain(text).slice(0, 2500); if (NODISK.test(p.replace(/\b(leeg|behuizing|bare)\b/g, ' '))) return 0;
   const m = /\b(?:incl(?:usief|\.)?|inkl(?:usive|\.)?|met|with|mit|including|plus|bevat|voorzien van|er zitten|zitten)\s+(?:de\s+|er\s+)?((?:\w+\s+){0,3}?(?:\d{1,2}\s*(?:x|\*|stuks)\s*)?\d+(?:[.,]\d+)?\s*(?:tb|tera\w*))/.exec(p); return m ? sizes(m[1], true).total || null : null;
 }
+// Office computers come in sizes under one name, and those are different machines: the small Micro and the bigger SFF.
+const DESK = /\b(optiplex|elitedesk|prodesk|thinkcentre|esprimo|veriton|expertcenter)\b/, HP = /\b(elitedesk|prodesk|eliteone|proone|elitebook|probook|zbook)\b/;
+export function form(title) {
+  const p = plain(title); if (!DESK.test(p)) return null; const tower = /\b(mini|midi|micro)?[\s-]?tower\b|\b(mt|cmt|twr)\b/, q = p.replace(tower, ' ');
+  const m = /\b(micro|mff|tiny|dm|usff)\b/.exec(q); if (m) return { size: 'mini', word: { micro: 'Micro', mff: 'Micro', tiny: 'Tiny' }[m[1]] ?? m[1].toUpperCase() };
+  if (/\bsff\b|\bsmall form factor\b/.test(q)) return { size: 'sff', word: 'SFF' }; if (/\bmini\b/.test(q)) return { size: 'mini', word: 'Mini' }; return q !== p ? { size: 'tower', word: 'Tower' } : null;
+}
+const bare = (v, desk) => desk ? v.filter(x => x !== 'mini') : v;
+// How big a television or a screen is: a 65 inch one is not a cheaper 55 inch one.
+const TV = /\b(tv|televisie|oled|qled|nanocell|monitor|beeldscherm)\b/, TVB = /\b(lg|samsung|philips|sony|tcl|hisense|panasonic|sharp|toshiba)\b/;
+export function inch(title, w) {
+  const p = plain(title); if (!(TV.test(p) || /\b(macbook|imac)\b/.test(p) || TVB.test(p) && /^(c|g|b|a|cx|bx|gx|s|q|qn|u|x|w|z)\d{1,3}$/.test(w?.base ?? ''))) return null;
+  const m = /\b(\d{2,3})(?:[.,]\d)?\s*-?\s*(?:inch\b|zoll\b|"|''|”)/.exec(p) ?? /\b(?:oled|qe|ue|kd|xr|k|gq|tq)[\s-]?(\d{2})(?=[a-z])/.exec(p); if (m) return +m[1] >= 10 && +m[1] < 120 ? +m[1] : null;
+  if (/\b(macbook|imac)\b/.test(p)) return null; const n = tokens(title).find((x, i, t) => /^(32|40|42|43|48|49|50|55|58|60|65|70|75|77|82|83|85|86|98)$/.test(x) && !UNIT.test(t[i + 1] ?? '') && !(w?.base ?? '').endsWith(x)); return n ? +n : null;
+}
+// Sorts of machines that share one name: a KitchenAid Artisan is a mixer, but also a kettle.
+const TYPES = [/\bblender/, /waterkoker|kettle/, /foodprocessor|keukenrobot/, /broodrooster|toaster/, /keukenmachine|standmixer|keukenmixer|\bmixer/, /koffie|espresso/, /stofzuiger/, /wasmachine/, /droger/, /vaatwasser|afwasmachine/, /koelkast/, /vriezer/, /magnetron/, /kookplaat/, /airfryer/, /soundbar/, /printer/, /koptelefoon|headphone/, /oordop|earbud/, /strijk/];
+const types = s => TYPES.flatMap((r, i) => r.test(plain(s)) ? [i] : []);
+const DULL = /^(slimme|smart|speakers?|luidsprekers?|stereopaar|\w*barbecue|barbeque|bbq|fietscomputer|console|consoles|armband|horloge|neon|bundel|bundle|pakket|wasmachine|stofzuiger|kinderwagen|combiwagen|body|keukenmachine|standmixer|keukenmixer|mixer|blender|waterkoker|foodprocessor)$/;
 // What an ad offers, read from its title (and a bit of its text).
 export function read(title, more = {}) {
-  const t = tokens(title), p = plain(title), nas = NAS.test(p) || /\bnas\b/.test(plain(more.category));
+  const t = tokens(title), p = plain(title), nas = NAS.test(p) || /\bnas\b/.test(plain(more.category)) && !DESK.test(p);
   const brandAt = t.findIndex(x => BRANDS.has(x)); let brand = brandAt >= 0 ? t[brandAt] : '';
   if (!brand && more.brand && BRANDS.has(plain(more.brand))) brand = plain(more.brand);
   let base = '', vars = [], from = -1, to = -1, number = false, pre = [];
   const word = x => /^[a-z]{1,14}$/.test(x ?? '') && !STOP.has(x) && !COLORS.has(x) && !UNIT.test(x) && !VARIANT.has(x) && !PART.test(x);
   const fam = i => /^\dx$/.test(t[i]) && i > 0 && (/^(fenix|quatix|tactix|epix|instinct|forerunner)$/.test(t[i - 1]) || word(t[i - 1]) && VARIANT.has(t[i + 1]) && t[i + 1] !== '+');
-  const code = i => fam(i) || /\d/.test(t[i]) && /[a-z]/.test(t[i]) && !isSpec(t, i) && !GENERIC.test(t[i]) && !/^gen\d$/.test(t[i]) && !/^mk\d$/.test(t[i]);
-  for (let i = 0; i < t.length && !base; i++) {
+  const code = i => isLens(t[i]) || fam(i) || /\d/.test(t[i]) && /[a-z]/.test(t[i]) && !isSpec(t, i) && !GENERIC.test(t[i]) && !/^gen\d+$/.test(t[i]) && !/^mk\d$/.test(t[i]);
+  // "Samsung 980 Pro voor PS5": what comes after "voor" is not what is for sale, as long as there is a brand in front of it.
+  const cut = t.findIndex((x, i) => i > 1 && FOR.test(x) && t.slice(0, i).some(y => BRANDS.has(y)) && !t.slice(0, i).some((y, k) => PART.test(y) && !WITH.test(t[k - 1] ?? ''))), end = cut < 0 ? t.length : cut;
+  for (let i = 0; i < end && !base; i++) {
     let c = '', a = i, b = i;
     if (/^i[3579]$/.test(t[i]) && /^\d{4,5}[a-z]*$/.test(t[i + 1] ?? '')) { c = t[i + 1]; b = i + 1; }
-    else if (code(i)) { c = t[i]; if (/^\d/.test(c) && i && (/^[a-z]{1,4}$/.test(t[i - 1]) || /^\d{1,2}[a-z]{1,2}$/.test(c)) && word(t[i - 1]) && !BRANDS.has(t[i - 1])) { c = t[i - 1] + c; a = i - 1; } }
+    else if (code(i)) { c = t[i]; if (/^\d/.test(c) && !/^\d{5}/.test(c) && !isLens(c) && i && (/^[a-z]{1,4}$/.test(t[i - 1]) || /^\d{1,2}[a-z]{1,2}$/.test(c)) && word(t[i - 1]) && !BRANDS.has(t[i - 1])) { c = t[i - 1] + c; a = i - 1; } }
     else if (/^\d{1,5}\+?$/.test(t[i]) && !isSpec(t, i) && i && (word(t[i - 1]) && (!BRANDS.has(t[i - 1]) || /^(playstation|airpods)$/.test(t[i - 1])) || i > 1 && t[i - 1].length > 2 && VARIANT.has(t[i - 1]) && word(t[i - 2]))) { c = t[i - 1] + t[i]; a = i - 1; }
     if (!c || c.length < 2) continue;
     const s = split(c); base = s.base; from = a; to = b; vars = uniq([...s.vars, ...after(t, b + 1)]);
     // "MacBook Air M1": here the word in front belongs to the model too.
-    pre = t.slice(0, a).filter((x, k) => k && x.length > 1 && VARIANT.has(x) && word(t[k - 1]) && !BRANDS.has(x)).map(x => VARIANT.get(x));
+    pre = t.slice(0, a).filter((x, k) => k && x.length > 1 && VARIANT.has(x) && word(t[k - 1]) && !BRANDS.has(x) && !/^(oled|evo)$/.test(x) && !/^\d{5}/.test(base)).map(x => VARIANT.get(x));
   }
   // Lego counts in set numbers, wherever they are in the title.
   if (brand === 'lego') { const i = t.findIndex(x => /^\d{4,6}$/.test(x) && !YEAR.test(x)); if (i >= 0) { base = t[i]; from = to = i; vars = []; pre = []; number = true; } }
   // A bare number after a brand: "Samsung 970 Evo", "Lego 75192".
   if (!base) for (let i = 1; i < t.length; i++) if (/^\d{3,6}\+?$/.test(t[i]) && !isSpec(t, i) && BRANDS.has(t[i - 1])) { const s = split(t[i]); base = s.base; from = to = i; number = true; vars = uniq([...s.vars, ...after(t, i + 1)]); break; }
   const names = uniq(t.filter((x, i) => word(x) && (i < from || from < 0) && !(i >= from && i <= to)).slice(0, 5));
-  const words = base ? [] : t.filter((x, i) => (word(x) || VARIANT.has(x) && i > 0 && (word(t[i - 1]) || VARIANT.has(t[i - 1])) && x.length > 1 || /^gen\d$/.test(x)) && !isSpec(t, i)).slice(0, 4);
-  const term = say({ t, brand, brandAt, base, vars, names, words, number, from, to, pre });
+  const stop = t.findIndex((x, i) => i > 1 && /^(met|incl|inclusief|inkl|with|mit|voor|for|fur)$/.test(x) && t.slice(0, i).filter(y => word(y)).length > 1), lead = stop < 0 ? t : t.slice(0, stop), dull = lead.filter(x => word(x) && !DULL.test(x)).length > 1;
+  const words = base ? [] : [...new Set(lead.filter((x, i) => (word(x) || VARIANT.has(x) && i > 0 && (word(t[i - 1]) || VARIANT.has(t[i - 1])) && x.length > 1 || /^gen\d+$/.test(x)) && !isSpec(t, i) && !(dull && DULL.test(x))))].slice(0, 4);
+  const f = base ? form(title) : null; let term = say({ t, brand, brandAt, base, vars, names, words, number, from, to, pre }); if (f && !term.includes(f.word)) term = term.replace(/ Mini$/, '') + ' ' + f.word;
   const z = sizes(title, nas), nodisk = nas && NODISK.test(p);
-  return { term, brand, base, vars, pre, names, words, number, nas, storage: nas ? null : z.best >= 16 ? z.best : null, disks: nas ? nodisk && !(z.total >= 60) ? 0 : z.total >= 60 ? z.total : null : null, tokens: t };
+  const whole = CHIP.test(base) && WHOLE.test(p); if (whole) term += ' PC'; const size = inch(title, { base }); if (size && size >= 32) term += ` ${size} inch`; return { term, brand, base, vars, whole, inch: size, types: base ? [] : types(title), form: f, desk: DESK.test(p), pre, names, words, number, nas, storage: nas ? null : z.best >= 16 ? z.best : null, disks: nas ? nodisk && !(z.total >= 60) ? 0 : z.total >= 60 ? z.total : null : null, tokens: t };
 }
 
 // How people would type it in a search box.
-const NICE = { iphone: 'iPhone', ipad: 'iPad', imac: 'iMac', macbook: 'MacBook', airpods: 'AirPods', playstation: 'PlayStation', gopro: 'GoPro', oneplus: 'OnePlus', thinkpad: 'ThinkPad', ii: 'II', iii: 'III', iv: 'IV', oled: 'OLED', se: 'SE', xl: 'XL', xt: 'XT', xtx: 'XTX', fe: 'FE', nas: 'NAS', seriesx: 'Series X', seriess: 'Series S', onex: 'One X', ones: 'One S', ti: 'Ti' };
-const CAPS = /^(hp|lg|aeg|jbl|jvc|kef|tcl|dji|aoc|msi|ibm|htc|sram|smeg|qnap|eos|rtx|gtx|rx|qc|wh|wf|ssd|gpu|cpu)$/;
-const nice = w => NICE[w] ?? (/^gen\d$/.test(w) ? w.slice(3) : CAPS.test(w) || /\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
+const NICE = { optiplex: 'OptiPlex', elitedesk: 'EliteDesk', prodesk: 'ProDesk', thinkcentre: 'ThinkCentre', elitebook: 'EliteBook', probook: 'ProBook', iphone: 'iPhone', ipad: 'iPad', imac: 'iMac', macbook: 'MacBook', airpods: 'AirPods', playstation: 'PlayStation', gopro: 'GoPro', oneplus: 'OnePlus', thinkpad: 'ThinkPad', ii: 'II', iii: 'III', iv: 'IV', oled: 'OLED', se: 'SE', xl: 'XL', xt: 'XT', xtx: 'XTX', fe: 'FE', nas: 'NAS', seriesx: 'Series X', seriess: 'Series S', onex: 'One X', ones: 'One S', ti: 'Ti' };
+const CAPS = /^(xxl|ef|rf|fe|efs|gsr|gsb|gbh|gws|gst|gop|gks|ucs|hp|lg|aeg|jbl|jvc|kef|tcl|dji|aoc|msi|ibm|htc|sram|smeg|qnap|eos|rtx|gtx|rx|qc|wh|wf|ssd|gpu|cpu)$/;
+const nice = w => NICE[w] ?? (/^gen\d+$/.test(w) ? w.slice(3) : CAPS.test(w) || /\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
 function say({ t, brand, brandAt, base, vars, names, words, number, from, to, pre }) {
-  if (!base) return [...(brand && !words.includes(brand) ? [brand] : []), ...words].map(nice).join(' ');
-  const out = [], kind = /^(nas|diskstation|server|serveur|netwerkschijf|laptop|telefoon|smartphone|computer|pc|draadloze|koptelefoon|camera|videokaart|gpu|nieuwste|console|spelcomputer|core)$/;
+  if (!base) return [...(brand && !words.includes(brand) ? [brand] : []), ...words].map(w => /^gen/.test(w) && !/airpods|pencil/.test(words.join()) ? 'Gen ' + w.slice(3) : nice(w)).join(' ');
+  const out = [], kind = /^(nas|diskstation|server|serveur|netwerkschijf|laptop|telefoon|smartphone|computer|pc|draadloze|koptelefoon|camera|videokaart|gpu|nieuwste|console|spelcomputer|core|oled|qled|evo|tv|televisie|smart)$/;
   // The maker of a video card hardly matters for the price of the chip.
   if (brand && !(from <= brandAt && brandAt <= to) && !/^(rtx|gtx|rx)\d/.test(base)) out.push(brand);
-  if (!number && base.length < 6) { const n = t.slice(0, from).filter(x => names.includes(x) && x !== brand && !kind.test(x)).slice(-1); out.push(...n); }
+  if (!number && (base.length < 6 || /^series\d/.test(base) || isLens(base))) { const n = t.slice(0, from).filter(x => names.includes(x) && x !== brand && !kind.test(x)).slice(-1); out.push(...n); }
   out.push(...t.slice(0, from).filter(x => pre.includes(VARIANT.get(x)) && x.length > 1));
   const core = t.slice(from, to + 1), glue = core.length === 2 && /^(ds|rs|ts|tvs|wh|wf|rt|xm|qc|hd|sm|gt)$/.test(core[0]) ? [core.join('')] : core; out.push(...glue);
   let s = [...new Set(out)].map(nice).join(' ').replace(/^(.*\d)([A-Z]{3,})$/, (m, x, y) => GLUED.includes(y.toLowerCase()) ? x + y.toLowerCase() : m).replace(/^((?:RTX|GTX|RX) ?\d+)(TI|XTX?)$/, (m, x, y) => x + ' ' + nice(y.toLowerCase())).replace(/(\d)([A-Z]+)$/, (m, x, y) => /^(A|SE)$/.test(y) ? x + y.toLowerCase() : m);
+  s = s.replace(/\bX1(CARBON|YOGA|NANO|EXTREME|TABLET)\b/, (m, x) => 'X1 ' + x[0] + x.slice(1).toLowerCase()).replace(/(\d+)(?:TO(\d+))?MM(?:F([\d.]+))?/i, (m, x, y, z) => x + (y ? '-' + y : '') + 'mm' + (z ? ' ' + z : '')).replace(/\b(G[A-Z]{2,3})([\d.]+)V(\d+)\b/, '$1 $2V-$3');
   const has = split(core.join('').replace(/^i[3579](?=\d{4})/, '')).vars;
-  for (const v of after(t, to + 1)) if (!has.includes(v)) s += v === '+' ? /\d$/.test(s) ? '+' : ' Plus' : /^i{2,3}$|^iv$/.test(v) && t.some(x => /^mk\d$/.test(x)) ? ' Mark ' + nice(v) : ' ' + nice(v);
+  for (const v of after(t, to + 1)) if (!has.includes(v)) s += v === '+' ? /\d$/.test(s) ? '+' : ' Plus' : /^i{2,3}$|^iv$/.test(v) && t.some(x => /^mk\d$/.test(x)) ? ' Mark ' + nice(v) : ' ' + (/^gen/.test(v) ? HP.test(t.join(' ')) ? 'G' : /ipad|airpods|pencil/.test(t.join(' ')) ? '' : 'Gen ' : '') + nice(v);
   return s;
 }
 
+// "voor iPhone 13" says it is an accessory, "voor de kerst" does not.
+const known = (l, want) => { const x = l.find(y => !STOP.has(y) && !COLORS.has(y)); return !x || BRANDS.has(x) || /\d/.test(x) || (want?.tokens ?? []).includes(x) || VARIANT.has(x) || /^(o\.?a|diverse|verschillende|garmin|galaxy|serie|series|type)$/.test(x); };
 // Not the product, but something that belongs with it.
-export function part(title, want) {
+export function part(title, want, info = {}) {
   const t = tokens(title), mine = new Set(want?.tokens ?? []), at = where(t, want); let linked = false;
   const p = plain(title);
-  if (/\b(lege doos|alleen de? ?doos|alleen de verpakking|empty box|box only|only box|nur ovp|leere? (ovp|box|karton)|doos zonder)\b/.test(p) || /(?<!\b(?:in|met|incl|inclusief|en|originele|orginele|with|de|mit|geseald|gesealde|dichte|nieuwe|ongeopende|\+|&)\s)\b(?:doos|doosje|verpakking|box)\s*$/.test(p) && at.length && t.length < at.at(-1) + 6 && !mine.has('box')) return 'box';
+  if (/\b(lege doos|alleen de? ?doos|alleen de verpakking|empty box|box only|only box|nur ovp|leere? (ovp|box|karton)|doos zonder)\b/.test(p) || /(?<!\b(?:geen|zonder|no|without|ohne|in|met|incl|inclusief|en|originele|orginele|with|de|mit|geseald|gesealde|dichte|nieuwe|ongeopende|\+|&)\s)\b(?:doos|doosje|verpakking|box)\s*$/.test(p) && at.length && t.length < at.at(-1) + 6 && !mine.has('box')) return 'box';
   for (let i = 0; i < t.length; i++) {
     if (WITH.test(t[i])) { linked = true; continue; }
-    if (FOR.test(t[i]) && i > 0 && at.some(a => a > i && a - i < 5)) { if (!t.slice(0, i).some(x => mine.has(x) && !STOP.has(x) && !BRANDS.has(x))) return 'part'; }
+    if (FOR.test(t[i]) && i > 0 && at.some(a => a > i && a - i < 9) && known(t.slice(i + 1, at.find(a => a > i) + 1), want)) { if (!t.slice(0, i).some(x => mine.has(x) && !STOP.has(x) && !BRANDS.has(x))) { info.fixed = true; info.name = t.slice(0, i).findLast(x => /^[a-z]{3,}$/.test(x) && !STOP.has(x)) ?? ''; return 'part'; } }
     if (!PART.test(t[i]) || mine.has(t[i])) continue;
     if (want?.nas && /^(behuizing|case)$/.test(t[i])) continue;
     if (linked) continue;
+    // "Accu boormachine" and "game PC" are the thing itself.
+    if (/^(accu|akku)$/.test(t[i]) && /(machine|boor|schroef|bohrer|schrauber|zaag|schuur|slijp|maaier|blazer|trimmer|schaar|stofzuiger|grinder|drill)/.test(t.filter((x, k) => k !== i).join(' ')) && !t.slice(i + 1, i + 2).some(x => FOR.test(x))) continue;
+    if (/^games?$/.test(t[i]) && /^(pc|pcs|computer|laptop|console|edition|boy)$/.test(t[i + 1] ?? '')) continue;
     const first = at.length ? at[0] : -1;
     if (SOFTPART.test(t[i]) && first >= 0 && i > first + 4) continue;
-    if (/^(kapot|gebarsten|barst|barstje|stuk|defect|vervangen|kras|krassen|broken|cracked|replaced|\d+(?:%|hz)?|goed|nieuw)$/.test(t[i + 1] ?? '') || i && /^(nieuwe|goede|new|neuer|neue|\d{2,3}%)$/.test(t[i - 1]) && first >= 0 && first < i) continue;
+    if (/^(kapot|gebarsten|barst|barstje|stuk|defect|vervangen|kras|krassen|broken|cracked|replaced|\d+(?:%|hz)|goed|nieuw)$/.test(t[i + 1] ?? '') || /(accu|akku|batterij|battery|scherm|display)$/.test(t[i]) && /^\d+$/.test(t[i + 1] ?? '') || i && /^(nieuwe|goede|new|neuer|neue|\d{2,3}%)$/.test(t[i - 1]) && first >= 0 && first < i) continue;
     if (SOFTPART.test(t[i]) && /^\d/.test(t[i - 1] ?? '') && !(at.some(a => i - 1 >= a && i - 1 <= a + 1) && want?.base.endsWith(t[i - 1]))) continue;
-    return 'part';
+    if (!(first > i && t.slice(i + 1, first).some(x => FOR.test(x)))) info.word = t[i]; info.name = t[i]; return 'part';
   }
+  // A keyboard is a product of its own, but next to the name of a laptop it is a part.
+  if (/\b\w*(toetsenbord|keyboard|tastatur|trackpad|touchpad)\b/.test(p) && /\b(thinkpad|latitude|elitebook|probook|zbook|macbook|ideapad|vivobook|zenbook|laptop)\b/.test((want?.tokens ?? []).join(' ')) && ![...mine].some(x => /toetsenbord|keyboard/.test(x)) && !linked && !/\b(i[3579]|ryzen|laptop|m[1-5]|\d+\s?gb)\b/.test(p)) return 'part';
   if (/\b(alleen|enkel|only|nur|losse?)\s+(het |de |the )?(moederbord|scherm|behuizing|case|voeding|gehause|front)/.test(p) && !want?.nas) return 'part';
   return '';
 }
+// The product itself is a part: "hoesje iPhone 13". Then it should be compared with other cases, not with phones.
+export function ownPart(title, w) { const i = {}; return (w.base || w.words.length) && part(title, { ...w, tokens: w.tokens.filter(x => !PART.test(x)) }, i) === 'part' ? i.name || '' : ''; }
+const STEM = [/hoes|case|cover|sleeve|bumper/, /lader|charger|ladegerat/, /voeding|netzteil|psu|adapter/, /kabel|cable|snoer/, /beugel|houder|holder|bracket|mount|halterung/, /accu|akku|batter/, /band|strap/, /scherm|display|lcd/, /standaard|dock/];
+export const sameKind = (word, title) => { const s = STEM.find(x => x.test(word)); return tokens(title).some(x => x === word || (s ? s.test(x) && PART.test(x) : word.length > 4 && x.includes(word))); };
+// Words in front of the model that say nothing FairMark knows: "Dell Secure Kabelafdekking OptiPlex 3040". Only matters when the price is far too low as well.
+const KIND = /^(laptop|desktop|computer|telefoon|smartphone|mobiel|tablet|camera|console|spelcomputer|server|mini|gaming|game|videokaart|grafische|kaart|koptelefoon|stofzuiger|smartwatch|horloge|fiets|zakelijk|zakelijke|snelle|snel|krachtige|garantie|geforce|radeon|nvidia|core|star|wars|diskstation|galaxy|serie|series)$/;
+export const strange = (title, want) => { const t = tokens(title), at = where(t, want)[0] ?? 0, mine = new Set(want.tokens); return t.slice(0, at).some(x => /^[a-z]{4,}$/.test(x) && !mine.has(x) && !STOP.has(x) && !BRANDS.has(x) && !COLORS.has(x) && !VARIANT.has(x) && !KIND.test(x)); };
 // Places in a title where the model starts, with everything that is stuck to it.
 function hits(t, want) {
   const out = []; if (!want?.base) return out;
@@ -130,9 +173,11 @@ function hits(t, want) {
   }
   return out;
 }
-const where = (t, want) => { if (want?.base) return hits(t, want).map(h => h.at); const w = want?.words ?? []; const i = t.findIndex(x => w.includes(x)); return i < 0 ? [] : [i]; };
+const where = (t, want) => { if (want?.base) return hits(t, want).map(h => h.at); const w = want?.words ?? []; let i = t.findIndex(x => w.includes(x) && !BRANDS.has(x)); if (i < 0) i = t.findIndex(x => w.includes(x)); return i < 0 ? [] : [i]; };
 const label = (want, vars) => ((/^[a-z]{1,3}\d/.test(want.base) ? want.base.toUpperCase() : want.base) + vars.map(v => v === '+' ? '+' : v.startsWith('~') ? v.slice(1) : ' ' + v).join('')).replace('max pro', 'pro max').replace(/^([a-z]{4,})(\d)/, '$1 $2');
 
+// "PlayStation 5 + Samsung 980 Pro": the product is only one thing in a bigger lot.
+const carried = (t, at, want) => { const w = t.slice(0, at), i = w.findLastIndex(x => WITH.test(x) && !/^(zonder|without|ohne|geen|no|x|w|extra)$/.test(x)); return i > 0 && w.slice(0, i).filter(x => /^[a-z][a-z\d]{2,}$/.test(x) && !STOP.has(x) && !COLORS.has(x) && !want.tokens.includes(x) && !KIND.test(x)).length >= 1; };
 // exact, maybe or other. With the reason, so the user can check it.
 // A video card or processor that sits in a whole computer is another thing.
 const CHIP = /^(rtx|gtx|rx|ryzen|threadripper|\d{4,5}[a-z]{0,2}$)/, WHOLE = /\b(\w*pc'?s?|\w*laptop|desktop|computer|notebook|workstation|macbook|systeem|gamesysteem|gamebak|rig|omen|legion|barebone|setup)\b/;
@@ -140,18 +185,26 @@ export const COPY = /\b(replica|namaak|nep|fake|kloon|clone|lepin|imitatie|dupe|
 export function match(want, title, text = '') {
   const t = tokens(title);
   if (want.base && !want.number && CHIP.test(want.base) && (WHOLE.test(plain(title)) || /^(rtx|gtx|rx)\d/.test(want.base) && /\b(\d+\s?tb|nvme|ssd|ips|monitor)\b/.test(plain(title))) && !want.tokens.some(x => WHOLE.test(x))) return { level: 'other', why: ['inside'] };
+  // A whole computer next to whole computers, not next to loose video cards.
+  if (want.whole && !WHOLE.test(plain(title))) return { level: 'other', why: ['model'] };
   if (want.base) {
-    const h = hits(t, want), short = want.base.length < 5 || want.number;
+    const mine = bare(want.vars, want.desk), h = hits(t, want).map(x => ({ ...x, vars: bare(x.vars, want.desk) })), short = want.base.length < 5 || want.number;
     if (h.length) {
-      const good = h.filter(x => eq(x.vars, want.vars)), family = want.names.length ? want.names.some(n => t.includes(n)) || t.includes(want.brand) : true;
+      const good = h.filter(x => eq(x.vars, mine) || isLens(want.base) && !(mine.length && x.vars.length)), family = want.names.length ? want.names.some(n => t.includes(n)) || t.includes(want.brand) : true;
       const pre = /^[a-z]+/.exec(want.base)?.[0], others = pre && !want.number ? t.some((x, i) => { const c = split(x).base; return c !== want.base && new RegExp(`^${pre}\\d{2,}$`).test(c) || x === pre && /^\d{2,}/.test(t[i + 1] ?? '') && !(pre + t[i + 1]).startsWith(want.base); }) || row(title, want.base) : false;
+      // "EliteDesk 800" without saying which generation.
+      const age = v => v.filter(x => !/^gen/.test(x)); if (!good.length && age(mine).length < mine.length && h.some(x => eq(x.vars, age(mine)))) return { level: 'maybe', why: ['family'] };
       if (!good.length) return { level: 'other', why: ['variant', label(want, h[0].vars)] };
       if (good.length < h.length || others) return { level: 'maybe', why: ['several'] };
+      const size = want.form && form(title); if (size && size.size !== want.form.size) return { level: 'other', why: ['variant', label(want, mine) + ' ' + size.word] };
       if (want.pre.length && !want.pre.every(v => t.some(x => VARIANT.get(x) === v))) { const rival = t.find((x, i) => i && x.length > 1 && VARIANT.has(x) && !want.vars.includes(VARIANT.get(x)) && (want.names.includes(t[i - 1]))); return rival ? { level: 'other', why: ['variant', rival] } : { level: 'maybe', why: ['family'] }; }
       if (short && !family) return { level: 'maybe', why: ['family'] };
-      const x = hits(tokens(text), want); if (x.length && !x.some(y => eq(y.vars, want.vars)) && !x.some(y => !y.vars.length)) return { level: 'maybe', why: ['textother', label(want, x[0].vars)] };
+      const x = hits(tokens(text), want).map(y => ({ ...y, vars: bare(y.vars, want.desk) })); if (x.length && !x.some(y => eq(y.vars, mine)) && !x.some(y => !y.vars.length)) return { level: 'maybe', why: ['textother', label(want, x[0].vars)] };
+      if (carried(t, h[0].at, want)) return { level: 'maybe', why: ['bundle'] };
       return { level: 'exact', why: null };
     }
+    // A lens without its opening in the title.
+    if (isLens(want.base)) { const l = t.find(isLens); return l && want.base.startsWith(l.replace(/f[\d.]+$/, '')) && (!/f/.test(l) || !/mmf/.test(want.base)) ? { level: 'maybe', why: ['family'] } : { level: 'other', why: ['model'] }; }
     const num = /\d+$/.exec(want.base)?.[0];
     if (!want.number && num?.length >= 3 && (want.brand && t.includes(want.brand) || /^(rtx|gtx|rx)\d/.test(want.base))) {
       const i = t.findIndex(x => split(x).base === num || x === num); if (i >= 0) { const v = uniq([...split(t[i]).vars, ...after(t, i + 1)]); return eq(v, want.vars) ? { level: 'maybe', why: ['number'] } : { level: 'other', why: ['variant', label(want, v)] }; }
@@ -165,11 +218,14 @@ export function match(want, title, text = '') {
     return { level: 'other', why: ['model'] };
   }
   if (!want.words.length) return { level: 'other', why: ['model'] };
-  const glued = t.join(''), found = want.words.filter(w => t.includes(w) || w.length > 4 && glued.includes(w)), last = Math.max(...want.words.map(w => t.lastIndexOf(w)));
-  const mine = new Set(want.words), extra = t.filter((x, i) => i > 0 && !mine.has(x) && (VARIANT.has(x) && x.length > 1 || /^gen\d$/.test(x)) && mine.has(t[i - 1]) && !want.tokens.includes(x));
+  if (want.types?.length) { const k = types(title); if (k.length && !k.some(x => want.types.includes(x))) return { level: 'other', why: ['model'] }; }
+  const glued = t.join(''), found = want.words.filter(w => t.includes(w) || w.length > 2 && t.some(x => x.startsWith(w) && /^\d/.test(x.slice(w.length))) || w.length > 4 && glued.includes(w)), last = Math.max(...want.words.map(w => t.lastIndexOf(w)));
+  const mine = new Set(want.words), extra = t.filter((x, i) => i > 0 && !mine.has(x) && (VARIANT.has(x) && x.length > 1 || /^gen\d+$/.test(x)) && mine.has(t[i - 1]) && !want.tokens.includes(x));
   if (found.length === want.words.length) {
+    if (extra.length && extra.every(x => /^gen/.test(x))) return { level: 'maybe', why: ['family'] };
     if (extra.length) return { level: 'other', why: ['variant', extra[0]] };
-    if (/^\d{1,2}$/.test(t[last + 1] ?? '') && !isSpec(t, last + 1) && !want.tokens.includes(t[last + 1])) return { level: 'other', why: ['variant', want.words.at(-1) + ' ' + t[last + 1]] };
+    if (/^(\d|1\d)$/.test(t[last + 1] ?? '') && !isSpec(t, last + 1) && !want.tokens.includes(t[last + 1])) return { level: 'other', why: ['variant', want.words.at(-1) + ' ' + t[last + 1]] };
+    if (want.words.length > 1 && carried(t, where(t, want)[0] ?? 0, want)) return { level: 'maybe', why: ['bundle'] };
     return { level: want.words.length > 1 ? 'exact' : 'maybe', why: want.words.length > 1 ? null : ['vague'] };
   }
   return found.length / want.words.length >= .6 && found.length > 1 ? { level: 'maybe', why: ['words'] } : { level: 'other', why: ['model'] };
@@ -178,9 +234,11 @@ export function match(want, title, text = '') {
 const row = (title, base) => { const n = /\d+$/.exec(base)?.[0]; return !!n && new RegExp(`(?:^|\\D)${n}[a-z+]*\\s*[/&]\\s*\\d{${n.length}}(?![\\d.,]|\\s*(?:gb|tb|x|mm|cm|inch|w|hz|mhz)\\b)`).test(plain(title)); };
 // Same product, but with more or fewer disks, or another size.
 export function differs(want, got) {
+  if (want.inch && got.inch && want.inch !== got.inch) return ['inch', got.inch];
   if (want.nas) { if (want.disks == null || got.disks == null) return got.disks > 0 && want.disks == null ? ['disksYes', got.disks] : null; if (want.disks === got.disks) return null; if (!want.disks) return ['disksYes', got.disks]; if (!got.disks) return ['disksNo']; return ['disksOther', got.disks]; }
-  if (want.storage && got.storage && want.storage !== got.storage && !(want.storage >= 1000 && Math.abs(want.storage - got.storage) <= 24)) return ['storage', got.storage];
+  // 240, 250 and 256 GB are the same class, and in an office computer the disk hardly matters: you can swap it.
+  if (want.storage && got.storage && !want.desk && Math.abs(want.storage - got.storage) > Math.max(want.storage, got.storage) * .07) return ['storage', got.storage];
   return null;
 }
-export const several = title => { const m = /(?:(?:^|\b(?:van|partij|totaal|nog|nieuwe|keurige|mooie)\s|[,(|+:-]\s*)(\d{1,3})\s?x(?=[\s),]|$)|\b(\d{1,3})\s?(?:stuks|st\.?|stk|pcs)\b|\bset van (\d+)|\bpartij\b|\blot of (\d+)|\b(twee|drie|vier|vijf)\b)/.exec(plain(title).replace(/\d+\s*x\s*\d+([.,]\d+)?\s*(tb|gb|mb|ghz|mhz|mm|cm|w\b|"|usb|hdmi|bay|1g|2\.5g|10g)?\S*/g, ' ').replace(/\d+\s?x\s*(usb|hdmi|bay|lan|sata|sd|ddr|m\.?2|nvme|hdd|ssd|thunderbolt|displayport|dp)/g, ' ')); if (!m) return 0; return +(m[1] ?? m[2] ?? m[3] ?? m[4]) || ({ twee: 2, drie: 3, vier: 4, vijf: 5 }[m[5]] ?? 2); };
-export const wanted = title => /^\s*(gezocht|gevraagd|gez\b|wanted|suche|gesucht|zoek\b|ik zoek|wtb|te koop gevraagd|inkoop)|\b(gezocht|gevraagd|gesucht)\s*!*\s*$/.test(plain(title));
+export const several = title => { const m = /(?:\b(\d)x\s*(?:[-|)]|$)|\b(?:stereo\s?paar)\b|(?:^|\b(?:van|partij|totaal|nog|nieuwe|keurige|mooie)\s|[,(|:-]\s*)(\d{1,3})\s?x(?=[\s),]|$)|\b(\d{1,3})\s?(?:stuks|st\.?|stk|pcs)\b|\bset van (\d+)|\bpartij\b|\blot of (\d+)|\b(twee|drie|vier|vijf)\b)/.exec(plain(title).replace(/\d+\s*x\s*\d+([.,]\d+)?\s*(tb|gb|mb|ghz|mhz|mm|cm|w\b|"|usb|hdmi|bay|1g|2\.5g|10g)?\S*/g, ' ').replace(/\d+\s?x\s*(usb|hdmi|bay|lan|sata|sd|ddr|m\.?2|nvme|hdd|ssd|thunderbolt|displayport|dp)/g, ' ')); if (!m) return 0; return +(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]) || ({ twee: 2, drie: 3, vier: 4, vijf: 5 }[m[6]] ?? 2); };
+export const wanted = title => /^\s*(gezocht|gevraagd|gez\b|wanted|suche|gesucht|zoek\b|ik zoek|wtb|te koop gevraagd|inkoop|te huur|huur\b|verhuur)|\bhuren\b|\b(gezocht|gevraagd|gesucht|te huur)\s*(!|$|[|:\/-])|\bwij kopen\b|\b(wilt u|wil je)\b.*\bverkopen\b|\bverkopen\s*\?/.test(plain(title));
