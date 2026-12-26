@@ -1,5 +1,5 @@
 // Puts everything together: the ad, the results of the sites and your settings.
-import { read, textDisks, match, part, differs, several, wanted, plain, strange, ownPart, sameKind, COPY } from './model.js';
+import { read, insides, textDisks, match, part, differs, several, wanted, plain, strange, ownPart, sameKind, COPY } from './model.js';
 import { judgeState } from './state.js';
 import { verdict, fake } from './price.js';
 import { placeOf, postcode, km } from './places.js';
@@ -14,11 +14,12 @@ const find = (ad, term) => {
     if (own && !own.base && own.nas) { const p = read(String(ad.text ?? '').slice(0, 400), { category: ad.category, brand: own.brand }); if (p.base && /^(ds|rs|ts|tvs)\d/.test(p.base)) return p; }
     return withText(own, ad);
   }
-  const w = read(term, { category: ad?.category }); if (!own) return w; if (own.nas && !w.desk) w.nas = true; const o = withText(own, ad); if (w.storage == null) w.storage = w.nas ? null : o.storage; if (w.disks == null && w.nas) w.disks = o.disks; return w;
+  const w = read(term, { category: ad?.category }); if (!own) return w; if (own.nas && !w.desk) w.nas = true; const o = withText(own, ad); if (w.storage == null) w.storage = w.nas ? null : o.storage; if (w.disks == null && w.nas) w.disks = o.disks; if (w.base && w.base === o.base && !w.whole) { w.cpu ??= o.cpu; w.ram ??= o.ram; } return w;
 };
 // Disks and storage are often only in the text.
 function withText(w, ad) {
   if (!w || !ad?.text) return w; if (w.nas && w.disks == null) w.disks = textDisks(ad.text);
+  if (w.comp && !w.whole && (!w.cpu || !w.ram)) { const a = insides((ad.attrs ?? []).filter(x => /processor|cpu|geheugen|memory|\bram\b/i.test(x[0])).map(x => x.join(' ')).join(' ; '), true), b = insides(ad.text, true); w.cpu ??= a.cpu ?? b.cpu; w.ram ??= a.ram ?? b.ram; }
   if (!w.nas && w.storage == null && ad.attrs) { const a = ad.attrs.find(x => /opslag|geheugen|capaciteit|speicher|storage|capacity/i.test(x[0]) && !/ram|werkgeheugen/i.test(x[0])); if (a) w.storage = read('x ' + a[1]).storage; } return w;
 }
 export function costs(x, c, dist) {
@@ -30,11 +31,11 @@ export const real = p => p && p.coin === 'EUR' && p.cents > 0 && !fake(p.cents) 
 const KINDS = /^\w*(koeler|cooler|fan|ventilator|dock|dockingstation|controllers?|remote|afstandsbediening|charger|lader|oplader|scherm|display|lcd|standaard|houder|holder|beugel|bracket|mount|accu|akku|battery|batterij|psu|voeding|netzteil|adapter|kabel|cable|game|games|spel|spellen|filter|case|moederbord|motherboard|mainboard|stylus|strap|bandjes?|draagtas|tas|sleeve|borstel)$/;
 // Everything FairMark thinks about one search result.
 export function weigh(x, w, c, home) {
-  const m = match(w, x.title, x.text), st = judgeState(x), r = read(x.title, { category: w.nas ? 'nas' : '' }); if (w.nas && r.disks == null && x.text) r.disks = textDisks(x.text);
+  const m = match(w, x.title, x.text), st = judgeState(x), r = read(x.title, { category: w.nas ? 'nas' : '' }); if (w.nas && r.disks == null && x.text) r.disks = textDisks(x.text); if (w.cpu || w.ram) { const a = insides(x.title), b = insides(x.text ?? '', true); r.cpu = a.cpu ?? b.cpu; r.ram = a.ram ?? b.ram; }
   const dist = km(home, placeOf(x)), price = real(x.price), add = costs(x, c, dist), kit = m.level === 'other' ? null : differs(w, r), words = c.skip.split(',').map(s => plain(s).trim()).filter(Boolean), p = plain(`${x.title} ${x.text}`), se = x.seller ?? {}, stars = se.percent != null ? se.percent / 20 : se.rating != null && se.reviews !== 0 ? se.rating / (se.max || 5) * 5 : null, no = [];
   const out = { ...x, match: m, state: st, dist, cents: price, add, total: price == null ? null : price + add, kit, stars, disks: r.disks, storage: r.storage, many: several(x.title), no };
   if (wanted(x.title)) no.push('wanted'); if (m.level === 'other') no.push('model'); const info = {}; if (w.extra) { if (!sameKind(w.extra, x.title) || !ownPart(x.title, w)) no.push('model'); } else if (c.noParts && part(x.title, w, info)) { no.push('part'); out.word = KINDS.test(info.word ?? '') ? info.word : ''; } if (COPY.test(plain(x.title)) && !COPY.test(plain(w.term))) no.push('copy'); if (out.many > 1 && !(several(w.term) > 1)) no.push('many');
-  if (m.level === 'maybe' && !c.maybe) no.push('maybe'); if (kit && c.sameKit) no.push('kit');
+  if (m.level === 'maybe' && !c.maybe) no.push('maybe'); if (kit && kit[2] !== 'more' && c.sameKit) no.push('kit');
   if (st.level === 0 && (c.noParts || c.minState > 0)) no.push('broken'); else if (st.level != null && st.level < c.minState) no.push('state');
   if (x.reserved && !c.reserved) no.push('reserved'); if (words.some(s => p.includes(s))) no.push('word');
   if (price != null && (c.minPrice && price < c.minPrice * 100 || c.maxPrice && out.total > c.maxPrice * 100)) no.push('price');
@@ -72,8 +73,18 @@ export function check({ ad, w, lists, c, fresh, home }) {
 export const homeOf = c => postcode(c.postcode, c.land);
 // "Nieuwprijs was 299 euro", as the seller says it.
 export function said(text) { const m = /(?:nieuwprijs|nieuw\s?prijs|nieuwwaarde|aankoopprijs|new price|neupreis|\brrp\b|\buvp\b|kost(?:te)?\s+nieuw|nieuw\s+(?:gekocht\s+)?voor)\D{0,22}?(\d[\d.,]*)/i.exec(plain(text)); if (!m) return null; const n = +m[1].replace(/[.,]$/, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'); return n >= 10 && n < 50000 ? Math.round(n * 100) : null; }
-// The new price from the Pricewatch: the cheapest of the same model.
-export function freshOf(items, w) {
-  const a = items.filter(x => x.cents > 0).map(x => ({ ...x, m: match(w, x.title), r: read(x.title, { category: w.nas ? 'nas' : '' }) })).filter(x => x.m.level === 'exact' && !part(x.title, w)); if (!a.length) return null;
-  const same = a.filter(x => !differs(w.nas && w.disks == null ? { ...w, disks: 0 } : w, x.r)), b = (same.length ? same : a).sort((x, y) => x.cents - y.cents)[0]; return { cents: b.cents, title: b.title, url: b.url, exact: same.length > 0 };
+// The new price from the Pricewatch: the cheapest of the same model that is really sold new. Not sold any more? Then the last price that is known, if you opened that page.
+// A list does not say that a price is for a refurbished one. So a price of one or two shops, next to versions that nobody sells, does not count until you opened the page. Nor does one that is far below the others.
+function pw(items, w) {
+  const a = items.map(x => { const r = { ...read(x.title, { category: w.nas ? 'nas' : '' }) }, i = insides(`${x.title} ; ${x.spec ?? ''}`); r.cpu = i.cpu; r.ram = i.ram; const d = differs(w.nas && w.disks == null ? { ...w, disks: 0 } : w, r); return { ...x, d, m: match(w, x.title) }; }).filter(x => x.m.level === 'exact' && !part(x.title, w));
+  const gone = a.some(x => !x.seen && !(x.cents > 0) || x.seen && !x.cents), l = a.filter(x => x.cents > 0).map(x => x.cents).sort((x, y) => x - y), mid = l.length > 2 ? l[l.length >> 1] : 0;
+  return a.map(x => ({ ...x, sure: x.cents > 0 && (x.seen || !(gone && x.shops > 0 && x.shops < 3) && x.cents >= mid * .6) }));
 }
+export function freshOf(items, w) {
+  const a = pw(items, w), low = l => l.sort((x, y) => x.cents - y.cents)[0], late = l => l.sort((x, y) => (y.last.at ?? 0) - (x.last.at ?? 0))[0], same = a.filter(x => !x.d), one = low(same.filter(x => x.sure)); if (one) return { cents: one.cents, title: one.title, url: one.url, exact: true };
+  const old = late(same.filter(x => x.last)); if (old) return { cents: old.last.cents, at: old.last.at, old: true, title: old.title, url: old.url, exact: true };
+  const other = low(a.filter(x => x.sure)); if (other && !(w.cpu || w.ram)) return { cents: other.cents, title: other.title, url: other.url, exact: false }; const was = late(a.filter(x => x.last)); return was ? { cents: was.last.cents, at: was.last.at, old: true, title: was.title, url: was.url, exact: false } : null;
+}
+// Which page has the last price? The version that looks most like the ad, and first the ones that nobody sells.
+export function pageOf(items, w) { const n = x => (x.d ? x.d[2] ? 2 : 4 : 0) + (x.cents > 0 ? 1 : 0); return pw(items, w).filter(x => !x.seen && PWPAGE.test(x.url)).sort((x, y) => n(x) - n(y))[0]?.url ?? ''; }
+export const PWPAGE = /^https:\/\/tweakers\.net\/pricewatch\/\d+\//;

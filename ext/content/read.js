@@ -50,7 +50,7 @@ globalThis.fairmarkRead ??= (() => {
   function twNew() {
     const items = []; for (const row of qa('tr.largethumb, tr[data-product-edition-id], li')) {
       const a = q('a.editionName, .itemname a[href*="/pricewatch/"]', row); if (!a || items.some(x => x.url === a.href)) continue; const p = cents(txt(q('p.price, .price', row)));
-      items.push({ title: cut(a.getAttribute('title') || txt(a), 300), url: web(a.href), cents: p, shops: count(txt(q('.shop-count', row))) });
+      items.push({ title: cut(a.getAttribute('title') || txt(a), 300), url: web(a.href), cents: p, shops: count(txt(q('.shop-count', row))) ?? count(/(\d+)\s+prij(?:s|zen)\b/.exec(txt(row))?.[1]), spec: cut(txt(q('.specline a[href*="specifications"]', row)), 200) });
     } return items;
   }
   function tweakers() {
@@ -63,7 +63,11 @@ globalThis.fairmarkRead ??= (() => {
         shipping: { pickup: send ? /ophalen/i.test(send) : null, send: send ? /post|verzend|koerier/i.test(send) : null, cost: /inclusief/i.test(cost) ? 0 : cents(cost) }, payment: cut(get(/^betaling/i), 200), warranty: /^ja/i.test(get(/^garantie/i)), age: num(get(/^leeftijd/i)), place: cut(place.replace(/^\d{4}\s?[A-Z]{2},?\s*/, '').split(',')[0], 80), postcode: zip ? zip[1] + (zip[2] ?? '') : '', lat: map ? +map[1] : null, lon: map ? +map[2] : null, country: /nederland/i.test(place) || !place ? '' : cut(place.split(',').pop().trim(), 40), photos: qa('.imageCarousel a, .imageCarousel img').length ? qa('.imageCarousel a[rel*="imageviewer"]').length || 1 : 0, image: web(q('.imageCarousel img')?.src ?? ''), posted: day(txt(q('.adDetails .author'))), views: count(/([\d.]+)\s+views/.exec(txt(q('.adDetails .author')))?.[1]), protect: false, product: cut(spec, 200), productUrl: pw ? web(pw.href.split('#')[0]) : '', newPrice: /\d/.test(pwp) ? cents(pwp) : null,
         seller: { id: /gallery\/(\d+)/.exec(q('.author a[href*="/gallery/"]')?.href ?? '')?.[1] ?? '', since: day(who(/^actief sinds/i)), rating: num(q('twk-star-rating', rate ?? document)?.getAttribute('data-score')), max: 5, reviews: count(/\(([\d.]+)\)/.exec(txt(rate?.closest('dd') ?? rate))?.[1]), ads: count(/([\d.]+)\s+advert/.exec(hist)?.[1]), business: qa('h2').some(h => /bedrijfsgegevens/i.test(txt(h))) } };
     }
-    if (/^\/pricewatch\/\d+\//.test(path)) return { type: 'shop', site, title: cut(txt(q('h1')), 300), url: location.origin + path, price: { cents: cents(txt(q('.price, #listing .shop-price, td.shop-price'))), kind: 'FIXED', coin: 'EUR' }, image: '' };
+    if (/^\/pricewatch\/\d+\//.test(path)) {
+      // Refurbished ones are in the same list, so they are left out. Nobody sells it any more? Then the page itself says what the last price was.
+      const list = qa('.price-listing-item'), fresh = list.filter(x => !x.matches('.refurbished') && !x.closest('.refurbished, .refurbished-listing')).map(x => cents(txt(q('.shop-price', x)))).filter(Boolean), none = txt(q('.noPriceMessage')), m = /laatst bekende[^€]*(€\s*[\d.,-]+)([^€]*)/i.exec(none), c = m && cents(m[1]);
+      return { type: 'shop', site, title: cut(txt(q('h1')), 300), url: location.origin + path, price: { cents: list.length ? fresh.length ? Math.min(...fresh) : null : none ? null : cents(txt(q('.price, #listing .shop-price, td.shop-price'))), kind: 'FIXED', coin: 'EUR' }, image: '', last: c ? { cents: c, at: day(m[2]) } : null, spec: cut(txt(q('#contentArea a[href*="#detail-view:specifications"], a[href*="#detail-view:specifications"]')), 200) };
+    }
     if (/pricewatch\/zoeken/.test(path)) return { type: 'new', site, items: twNew() };
     const rows = twRows(); if (rows.length || /\/aanbod\//.test(path)) return { type: 'list', site, total: count(/([\d.]+)\s+advertentie/.exec(txt(q('#contentArea, main') ?? document.body))?.[1]) ?? rows.length, items: rows };
     const fresh = twNew(); return fresh.length ? { type: 'new', site, items: fresh } : null;

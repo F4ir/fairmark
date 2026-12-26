@@ -1,11 +1,12 @@
 // The window of FairMark: reads the ad when you click, searches, and shows what it thinks of it.
 import { api, getCfg, applyTheme, isNl, NAMES, SITES, getSaved, setSaved, setCfg, LIMIT, link } from '../lib/shared.js';
 import { SEARCH, MORE, POLICE, DIRECT, direct, readTab, allowed, ask } from '../lib/sites.js';
-import { want, check, homeOf, freshOf, said } from '../lib/check.js';
+import { want, check, homeOf, freshOf, pageOf, PWPAGE, said } from '../lib/check.js';
 import { signals, pluses, questions } from '../lib/signals.js';
 import { toCents } from '../lib/price.js';
 import { getWatches, setWatches, cleanWatch, EVERY, PCTS, MOST, badge } from '../lib/watch.js';
 import { load } from '../lib/places.js';
+import { insides } from '../lib/model.js';
 import { words, eur } from './i18n.js';
 import { h, icon, logo, put } from './dom.js';
 
@@ -36,8 +37,12 @@ async function one(site) {
 // Tweakers and eBay: a normal tab, in front. It is read when it is ready and you are looking at it.
 async function openTab(site, front = true) {
   const me = run, old = [...tabs].find(([, x]) => x.site === site && x.run === me)?.[0]; if (old && S.st[site] !== 'ok' && await api.tabs.update(old, { active: true }).catch(() => null)) return; if (!await allowed(site) && !await ask(site)) { S.st[site] = 'needs'; return draw(); }
-  const tab = await api.tabs.create({ url: SEARCH[site](S.term), active: front }).catch(() => null); if (!tab || me !== run) return; tabs.set(tab.id, { site, run: me }); S.st[site] = 'open'; draw();
+  const page = site === 'pricewatch' ? pwPage() : '', url = page || SEARCH[site](S.term);
+  // The list is still open in its tab? Then the page of the product opens there, and not in yet another tab.
+  const list = page && old && await api.tabs.get(old).catch(() => null), tab = list && /^https:\/\/tweakers\.net\/pricewatch\//.test(list.url ?? '') ? await api.tabs.update(old, { url, active: front }).catch(() => null) : await api.tabs.create({ url, active: front }).catch(() => null); if (!tab || me !== run) return; tabs.set(tab.id, { site, run: me }); S.st[site] = 'open'; draw();
 }
+// The Pricewatch: first the product that the ad itself points to, or else the list. No new price in the list? Then the page with the last price.
+function pwPage() { if (S.pw) return freshOf(S.pw, S.w) ? '' : pageOf(S.pw, S.w); const u = S.ad?.productUrl ?? ''; return PWPAGE.test(u) && S.term === want(S.ad).term ? u : ''; }
 const todo = () => SITES.filter(s => cfg.sites[s] && !DIRECT.includes(s) && !S.st[s]);
 // All of them at once: the first in front, the others wait until you go there.
 async function openAll() { const l = todo(); for (const s of l) if (s !== l[0]) await openTab(s, false); if (l[0]) await openTab(l[0]); }
@@ -48,8 +53,9 @@ async function readSearch(id) {
     for (let i = 0; i < 4; i++) {
       await later(i ? 900 : 350); const tab = await api.tabs.get(id).catch(() => null); if (!tab || x.run !== run || !tabs.has(id)) return; if (!tab.active || tab.status === 'loading') return;
       const r = await readTab(id); if (x.run !== run || !tabs.has(id)) return;
+      if (r.type === 'shop' && r.site === 'tweakers' && x.site === 'pricewatch') { S.pw = merge(S.pw, [{ title: r.title, url: r.url, cents: r.price.cents, last: r.last, spec: r.spec, seen: true }], 'url'); S.st.pricewatch = 'ok'; draw(); return; }
       if (r.type === 'ad' || r.type === 'shop') return void tabs.delete(id);
-      if (r.type === 'new' && x.site === 'pricewatch') { S.pw = merge(S.pw, r.items, 'url'); S.st.pricewatch = 'ok'; draw(); if (r.items.length) return; continue; }
+      if (r.type === 'new' && x.site === 'pricewatch') { S.pw = merge(S.pw, r.items.filter(y => !S.pw?.some(z => z.seen && z.url === y.url)), 'url'); S.st.pricewatch = 'ok'; draw(); if (r.items.length) return; continue; }
       if (r.type === 'list' && x.site === (r.site === 'tweakers' ? 'tweakers' : r.site)) { S.lists[x.site] = merge(S.lists[x.site], r.items, 'id'); S.st[x.site] = 'ok'; draw(); if (r.items.length) return; continue; }
       if (S.st[x.site] !== 'ok') { S.st[x.site] = r.type === 'wall' ? 'tabwall' : 'open'; draw(); }
     }
@@ -78,13 +84,15 @@ async function remember(r) { if (!S.saved || !S.ad) return; const k = keyOf(S.ad
 function say(text, act, fn) { toast?.remove(); clearTimeout(say.w); toast = h('.toast', { role: 'status' }, h('span', text), act ? h('button.btn', { onclick: () => { toast.remove(); fn(); } }, act) : null); document.body.append(toast); say.w = setTimeout(() => toast.remove(), act ? 7000 : 3000); }
 
 // ---------- Drawing
+const since = at => new Date(at).toLocaleDateString(isNl(cfg) ? 'nl-NL' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 function freshNow() {
-  if (S.own) return { cents: S.own, from: t.freshOwn }; const p = S.pw && freshOf(S.pw, S.w); if (p) return { cents: p.cents, from: t.freshPw, url: p.url }; const a = S.ad;
-  if (a?.type === 'shop' && !a.used && a.price.coin === 'EUR' && a.price.cents) return { cents: a.price.cents, from: t.freshShop }; if (a?.newPrice) return { cents: a.newPrice, from: t.freshPw, url: a.productUrl }; const s = a && said(a.text ?? ''); return s ? { cents: s, from: t.freshSaid, soft: true } : null;
+  if (S.own) return { cents: S.own, from: t.freshOwn }; const p = S.pw && freshOf(S.pw, S.w); if (p) return { cents: p.cents, from: p.old ? t.freshLast(p.at ? since(p.at) : '') : t.freshPw, url: p.url, old: p.old }; const a = S.ad;
+  if (a?.type === 'shop' && !a.used && a.price.coin === 'EUR' && a.price.cents) return { cents: a.price.cents, from: t.freshShop }; if (a?.last?.cents) return { cents: a.last.cents, from: t.freshLast(a.last.at ? since(a.last.at) : ''), old: true }; if (a?.newPrice) return { cents: a.newPrice, from: t.freshPw, url: a.productUrl }; const s = a && said(a.text ?? ''); return s ? { cents: s, from: t.freshSaid, soft: true } : null;
 }
 const money = p => p.kind === 'FREE' ? t.free : p.cents != null ? p.coin === 'EUR' ? eur(p.cents) : `${p.coin} ${(p.cents / 100).toFixed(2)}` : p.kind === 'BID' ? t.bidOnly : p.kind === 'SWAP' ? t.swap : t.noPrice;
 const btn = (cls, ic, label, fn, more = {}) => h('button.btn' + cls, { type: 'button', onclick: fn, ...more }, ic && icon(ic), label);
-const top = () => h('header.top', logo(), h('b', 'FairMark'), btn('.bare' + (view === 'watch' ? '.on' : ''), 'bell', fresh && view !== 'watch' ? h('span.num-b', String(fresh)) : null, () => { view = view === 'watch' ? 'check' : 'watch'; form = null; draw(); }, { title: t.watchT, 'aria-label': t.watchT, 'aria-pressed': String(view === 'watch') }), btn('.bare' + (view === 'saved' ? '.on' : ''), 'mark', null, () => { view = view === 'saved' ? 'check' : 'saved'; comparing = false; draw(); }, { title: t.savedT, 'aria-label': t.savedT, 'aria-pressed': String(view === 'saved') }), btn('.bare', 'gear', null, () => api.runtime.openOptionsPage(), { title: t.settings, 'aria-label': t.settings }));
+const top = () => h('header.top', h('button.home', { type: 'button', title: view === 'check' ? 'FairMark' : t.backCheck, onclick: home }, logo(), h('b', 'FairMark')), btn('.bare' + (view === 'watch' ? '.on' : ''), 'bell', fresh && view !== 'watch' ? h('span.num-b', String(fresh)) : null, () => { view = view === 'watch' ? 'check' : 'watch'; form = null; draw(); }, { title: t.watchT, 'aria-label': t.watchT, 'aria-pressed': String(view === 'watch') }), btn('.bare' + (view === 'saved' ? '.on' : ''), 'mark', null, () => { view = view === 'saved' ? 'check' : 'saved'; comparing = false; draw(); }, { title: t.savedT, 'aria-label': t.savedT, 'aria-pressed': String(view === 'saved') }), btn('.bare', 'gear', null, () => api.runtime.openOptionsPage(), { title: t.settings, 'aria-label': t.settings }));
+const home = () => { if (view === 'check') return; view = 'check'; comparing = false; form = null; draw(); };
 const chip = (cls, text, ic) => h('span.chip' + cls, ic && icon(ic), text);
 const made = () => h('p.made', t.madeBy);
 
@@ -94,7 +102,7 @@ function draw() { clearTimeout(timer); timer = setTimeout(() => paint().catch(e 
 async function paint() {
   const y = scrollY, focus = document.activeElement, id = focus?.id, sel = id && focus.selectionStart != null ? [focus.value, focus.selectionStart, focus.selectionEnd] : null;
   const eyes = await getWatches(); fresh = eyes.reduce((s, w) => s + w.fresh, 0); let body; if (view === 'saved') body = await savedView(); else if (view === 'watch') body = watchView(eyes); else body = S.step === 'ready' ? ready() : other(); const mine = ++paint.n; if (mine !== paint.n) return;
-  put(app, top(), h('.wrap', news ? h('.bar', icon('turn'), h('span', t.newV(news)), btn('.go', null, t.newB, () => api.tabs.create({ url: api.runtime.getURL('ui/options.html#app') }))) : null, ...body, made()));
+  put(app, top(), h('.wrap', view === 'check' ? null : h('div', btn('', 'back', t.backCheck, home, { id: 'back' })), news ? h('.bar', icon('turn'), h('span', t.newV(news)), btn('.go', null, t.newB, () => api.tabs.create({ url: api.runtime.getURL('ui/options.html#app') }))) : null, ...body, made()));
   if (id) { const e = document.getElementById(id); if (e) { if (sel && e.type === 'text') { if (e.id !== 'w-term' && e.id !== 'w-price') e.value = sel[0]; e.focus(); e.setSelectionRange(sel[1], sel[2]); } else e.focus(); } } const now = view + (S.ad?.url ?? '') + run; if (last === now) scrollTo(0, y); else scrollTo(0, 0); last = now;
 }
 paint.n = 0;
@@ -114,7 +122,7 @@ function mark(st) { if (!st) return null; const l = st.level; return chip(l == n
 const how = s => s?.pickup && s.send ? t.both : s?.pickup ? t.pickup : s?.send ? t.send : null;
 
 function ready() {
-  const a = S.ad, items = Object.values(S.lists).flat(), f = freshNow(), r = check({ ad: a, w: S.w, lists: items, c: cfg, fresh: f && !f.soft ? f.cents : null, home: homeOf(cfg) }), v = r.v, out = [];
+  const a = S.ad, items = Object.values(S.lists).flat(), f = freshNow(), r = check({ ad: a, w: S.w, lists: items, c: cfg, fresh: f && !f.soft && !f.old ? f.cents : null, home: homeOf(cfg) }), v = r.v, out = [];
   if (a && Object.keys(S.lists).length && S.saved && S.noted !== `${run}:${items.length}`) { S.noted = `${run}:${items.length}`; remember(r); }
   if (elsewhere && elsewhere !== S.tab) out.push(h('.bar', icon('eye'), h('span', t.other), btn('.go', null, t.check, () => look(elsewhere)))); else if (S.away) out.push(h('.bar', icon('back'), h('span', a.title.slice(0, 48)), btn('', null, t.backAd, goAd)));
   else if (elsewhere) out.push(h('.bar', icon('eye'), h('span', t.other), btn('.go', null, t.check, () => look(elsewhere))));
@@ -127,16 +135,16 @@ function adCard(a, r) {
   const p = a.price ?? {}, img = pic(a.image), st = r.state, d = r.dist, small = []; if (p.kind === 'ASK') small.push(t.bidding); if (a.bids?.high) small.push(t.bidHigh(a.bids.high)); if (r.add) small.push(t.inclShip(r.add));
   const quote = st?.quote && st.from !== 'none' ? h('blockquote', { title: t.stateSays }, st.quote) : null;
   return h('section.card', h(img ? '.ad' : '.ad.noimg', img, h('div', h('h1', a.title), h('.pr.num', h('span', money(p)), small.length ? h('small', small.join(' · ')) : null))),
-    h('.chips', h('span.chip', h('i.dotc.c-' + a.site), a.site === 'shop' ? a.host : NAMES[a.site]), a.type === 'ad' ? mark(st) : null, st?.battery ? chip(st.battery < 80 ? '.warn' : '', t.battery(st.battery)) : null, a.reserved ? chip('.warn', t.reservedB) : null, a.ended ? chip('.bad', t.endedB) : null, a.place || d != null ? chip('', [a.place, d != null ? t.km(d) : null, a.country].filter(Boolean).join(', '), 'pin') : null, how(a.shipping) ? chip('', how(a.shipping)) : null, S.w.disks === 0 ? chip('', t.disks0) : S.w.disks ? chip('', t.disksN(S.w.disks)) : S.w.storage ? chip('', S.w.storage >= 1000 ? `${num(S.w.storage / 1000)} TB` : `${S.w.storage} GB`) : null),
+    h('.chips', h('span.chip', h('i.dotc.c-' + a.site), a.site === 'shop' ? a.host : NAMES[a.site]), a.type === 'ad' ? mark(st) : null, st?.battery ? chip(st.battery < 80 ? '.warn' : '', t.battery(st.battery)) : null, a.reserved ? chip('.warn', t.reservedB) : null, a.ended ? chip('.bad', t.endedB) : null, a.place || d != null ? chip('', [a.place, d != null ? t.km(d) : null, a.country].filter(Boolean).join(', '), 'pin') : null, how(a.shipping) ? chip('', how(a.shipping)) : null, S.w.cpu ? chip('', S.w.cpu) : null, S.w.ram ? chip('', t.kw.ramC(S.w.ram)) : null, S.w.disks === 0 ? chip('', t.disks0) : S.w.disks ? chip('', t.disksN(S.w.disks)) : S.w.storage ? chip('', S.w.storage >= 1000 ? `${num(S.w.storage / 1000)} TB` : `${S.w.storage} GB`) : null),
     quote, st?.clash ? h('p.sm', { style: 'color:var(--warn);margin-top:7px' }, t.stateClash) : null, st?.level != null && st.level < cfg.minState ? h('p.sm.mut', t.below) : null, a.partial ? h('p.sm.mut', t.partial) : null,
     a.type === 'ad' ? h('.foot', h('span'), btn(S.saved ? '.on' : '', 'mark', S.saved ? t.saved : t.save, () => toggleSave(r), { 'aria-pressed': String(S.saved) })) : null);
 }
 function verdictCard(a, r, f) {
   const v = r.v, shop = a?.type === 'shop', kind = shop ? 'shop' : a ? v.kind : v.normal ? 'bid' : 'unknown', title = shop ? t.kinds.shop : !a ? v.normal ? eur(v.normal.mid) : t.kinds.unknown : v.weak && t.weak(v.kind) || t.kinds[v.kind], why = shop ? [] : a ? v.why.map(w => t.why[w[0]](w[1])) : v.normal ? [] : [t.why.nothing()];
   const busy = Object.values(S.st).includes('busy'); if (busy && !v.normal && a && v.kind !== 'broken') return h('section.card.vd', h('.bar', h('.spin'), h('span', t.busy)));
-  const soft = f?.soft, own = h('button', { type: 'button', title: t.freshAsk, onclick: askFresh }, h('small', t.fresh + (f ? `, ${f.from}` : '')), h('b', f ? (soft ? '± ' : '') + eur(f.cents) : t.freshNo));
-  return h('section.card.vd.' + kind, { 'aria-live': 'polite' }, h('h2', title), why.length ? h('ul', why.map(x => h('li', x))) : null, a?.type === 'ad' || shop ? gauge(v, shop ? null : r.total, f && !soft ? f.cents : null) : null,
-    h('.trio', h('div', h('small', `${t.normal}, ${t.normalH}`), h('b', v.normal ? eur(v.normal.mid) : t.freshNo), v.normal && v.normal.n > 2 && v.normal.low !== v.normal.high ? h('small', `${eur(v.normal.low)} tot ${eur(v.normal.high)}`.replace(' tot ', isNl(cfg) ? ' tot ' : ' to ')) : null), S.editFresh ? freshForm() : h('.edit', own)),
+  const soft = f?.soft, own = h('button', { type: 'button', title: f?.old ? t.lastH : t.freshAsk, onclick: askFresh }, h('small', t.fresh + (f ? `, ${f.from}` : '')), h('b', f ? (soft ? '± ' : '') + eur(f.cents) : t.freshNo));
+  return h('section.card.vd.' + kind, { 'aria-live': 'polite' }, h('h2', title), why.length ? h('ul', why.map(x => h('li', x))) : null, a?.type === 'ad' || shop ? gauge(v, shop ? null : r.total, f && !soft && !f.old ? f.cents : null) : null,
+    h('.trio', h('div', h('small', `${t.normal}, ${t.normalH}`), h('b', v.normal ? eur(v.normal.mid) : t.freshNo), v.normal && v.normal.n > 2 && v.normal.low !== v.normal.high ? h('small', `${eur(v.normal.low)} tot ${eur(v.normal.high)}`.replace(' tot ', isNl(cfg) ? ' tot ' : ' to ')) : null), S.editFresh ? freshForm() : h('.edit', own, cfg.sites.pricewatch && (!f || soft) && (S.st.pricewatch !== 'ok' || pwPage()) ? btn('.pw', 'out', S.st.pricewatch === 'ok' ? t.pwLast : t.pwLook, () => openTab('pricewatch'), { id: 'pw' }) : null)),
     v.offer && a && !['broken', 'good', 'odd'].includes(v.kind) && (a.price?.kind !== 'FIXED' || v.kind === 'dear') ? h('.chips', chip('.good', t.offer(v.offer), 'chat')) : null,
     v.normal ? h('.foot', icon('info'), h('span', { title: t.basisH }, `${t.basis(v.n)}. ${v.mixed ? t.mixed : t.basisH}`)) : null);
 }
@@ -144,18 +152,18 @@ function askFresh() { S.editFresh = true; draw(); setTimeout(() => document.getE
 function freshForm() { const i = h('input', { type: 'text', id: 'fresh', inputMode: 'decimal', placeholder: t.freshPh, 'aria-label': t.freshPh, value: S.own ? String(S.own / 100).replace('.', ',') : '' }), done = () => { if (!S.editFresh) return; const c = toCents(i.value); S.own = c > 0 ? c : null; S.editFresh = false; draw(); }; return h('form', { onsubmit: e => { e.preventDefault(); done(); } }, h('small', t.freshAsk), i, h('button.btn.go', { type: 'submit', style: 'margin-top:6px' }, icon('ok'))); }
 function sourceCard(r) {
   const rows = SITES.filter(s => cfg.sites[s]).map(s => {
-    const st = S.st[s], l = S.lists[s], tab = !DIRECT.includes(s), n = l && [...r.keep, ...r.out].filter(x => x.site === s), fit = l && r.keep.filter(x => x.site === s).length, pw = s === 'pricewatch' && S.pw, best = pw && freshOf(pw, S.w);
+    const st = S.st[s], l = S.lists[s], tab = !DIRECT.includes(s), n = l && [...r.keep, ...r.out].filter(x => x.site === s), fit = l && r.keep.filter(x => x.site === s).length, pw = s === 'pricewatch' && S.pw, best = pw && freshOf(pw, S.w), more = pw && !best && st === 'ok' && pwPage();
     const go = tab ? () => openTab(s) : async () => { if (st === 'needs' && !await ask(s)) return; one(s); };
-    const text = st === 'ok' ? pw ? best ? t.foundNew(best.cents) : pw.length ? t.foundNoNew : t.zero : n?.length ? t.found(fit, n.length) : t.zero : st === 'busy' ? t.reading : st === 'open' ? t.waits : st === 'tabwall' ? t.wallS : st === 'wall' ? t.wallS : st === 'net' ? t.net : null;
-    const again = st === 'wall' ? () => fallback(s) : go; return h('div', h('i.dotc.c-' + s), h('b', NAMES[s]), h('span.r', text), st === 'busy' ? h('.spin') : btn(st === 'ok' ? '.bare' : '', st === 'ok' ? 'turn' : tab || st === 'wall' ? 'out' : null, st === 'ok' ? null : st === 'needs' ? t.needs : st === 'open' || st === 'tabwall' ? t.goThere : tab || st === 'wall' ? t.idle : t.search, again, { 'aria-label': `${NAMES[s]}: ${st === 'needs' ? t.needs : t.idle}`, title: NAMES[s] }));
+    const text = st === 'ok' ? pw ? best ? best.old ? t.foundLast(best.cents) : t.foundNew(best.cents) : pw.length ? t.foundNoNew : t.zero : n?.length ? t.found(fit, n.length) : t.zero : st === 'busy' ? t.reading : st === 'open' ? t.waits : st === 'tabwall' ? t.wallS : st === 'wall' ? t.wallS : st === 'net' ? t.net : null;
+    const again = st === 'wall' ? () => fallback(s) : go; return h('div', h('i.dotc.c-' + s), h('b', NAMES[s]), h('span.r', text), st === 'busy' ? h('.spin') : more ? btn('', 'out', t.pwPrice, go, { title: t.pwLast }) : btn(st === 'ok' ? '.bare' : '', st === 'ok' ? 'turn' : tab || st === 'wall' ? 'out' : null, st === 'ok' ? null : st === 'needs' ? t.needs : st === 'open' || st === 'tabwall' ? t.goThere : tab || st === 'wall' ? t.idle : t.search, again, { 'aria-label': `${NAMES[s]}: ${st === 'needs' ? t.needs : t.idle}`, title: NAMES[s] }));
   });
-  return h('section.card', h('.hd', h('h2', t.product)), finder(S.term, '', again), h('p.sm.mut', { style: 'margin-top:6px' }, t.termH), btn('', 'bell', t.watchIt, () => { const n = r.v.normal?.mid; form = { id: '', term: S.term, price: n && r.v.n > 2 ? Math.round(n * .85 / 100) * 100 : 0, deal: true, pct: 15, every: 24 }; view = 'watch'; draw(); }, { id: 'eye', style: 'margin-top:9px' }), h('.hd', { style: 'margin:14px 0 0' }, h('h2', t.where), todo().length > 1 ? btn('', 'out', t.openAll(todo().length), openAll, { id: 'all' }) : null), h('.src', rows), SITES.some(s => cfg.sites[s] && !DIRECT.includes(s)) ? h('p.sm.mut', { style: 'margin-top:6px' }, t.whereH) : null);
+  return h('section.card', h('.hd', h('h2', t.product)), finder(S.term, '', again), h('p.sm.mut', { style: 'margin-top:6px' }, t.termH), btn('', 'bell', t.watchIt, () => { const n = r.v.normal?.mid; form = { id: '', term: S.term + (S.w.cpu && !insides(S.term).cpu ? ' ' + S.w.cpu : ''), price: n && r.v.n > 2 ? Math.round(n * .85 / 100) * 100 : 0, deal: true, pct: 15, every: 24 }; view = 'watch'; draw(); }, { id: 'eye', style: 'margin-top:9px' }), h('.hd', { style: 'margin:14px 0 0' }, h('h2', t.where), todo().length > 1 ? btn('', 'out', t.openAll(todo().length), openAll, { id: 'all' }) : null), h('.src', rows), SITES.some(s => cfg.sites[s] && !DIRECT.includes(s)) ? h('p.sm.mut', { style: 'margin-top:6px' }, t.whereH) : null);
 }
 // Marktplaats wants something first (a check, for example): then that one goes through a tab too.
 async function fallback(site) { const me = run, tab = await api.tabs.create({ url: SEARCH[site](S.term), active: true }).catch(() => null); if (!tab || me !== run) return; tabs.set(tab.id, { site, run: me }); S.st[site] = 'open'; draw(); }
 function item(x, total, why) {
-  const bits = [x.place, x.dist != null ? t.km(x.dist) : null, x.country ? `${t.from} ${x.country}` : null, x.state.level != null ? t.states[x.state.level] : null, x.disks === 0 ? t.disks0 : x.disks ? t.disksN(x.disks) : null, x.seller?.percent != null ? `${num(x.seller.percent)}%` : x.stars != null ? `★ ${num(x.stars)}` : null].filter(Boolean), note = x.match.why && t.mw[x.match.why[0]] ? t.mw[x.match.why[0]](x.match.why[1]) : null, kit = x.kit && why === 'kit' && !x.kit[0].startsWith('disksYes') ? t.kw[x.kit[0]](x.kit[1]) : null;
-  return h('a.it', { href: x.url, target: '_blank', rel: 'noopener noreferrer', title: x.title }, pic(x.image) ?? h('.ph'), h('div', h('h3', x.title), h('p', h('i.dotc.c-' + x.site), [NAMES[x.site], ...bits].join(' · ')), why && (note || kit) ? h('p', [note, kit].filter(Boolean).join(', ')) : null), h('.p', h('b', x.cents != null ? eur(x.cents) : money(x.price)), x.add ? h('small', t.shipPlus(x.add)) : x.shipping?.cost === 0 ? h('small', t.shipIn) : null, total != null && x.total != null && x.total < total * .985 ? h('em', t.saves(Math.round(total - x.total))) : null, x.total != null && x.no.length === 0 && mid && x.total < mid * .5 ? h('small.odd-t', t.kinds.odd) : null));
+  const bits = [x.place, x.dist != null ? t.km(x.dist) : null, x.country ? `${t.from} ${x.country}` : null, x.state.level != null ? t.states[x.state.level] : null, x.disks === 0 ? t.disks0 : x.disks ? t.disksN(x.disks) : null, x.seller?.percent != null ? `${num(x.seller.percent)}%` : x.stars != null ? `★ ${num(x.stars)}` : null].filter(Boolean), note = x.match.why && t.mw[x.match.why[0]] ? t.mw[x.match.why[0]](x.match.why[1]) : null, kit = x.kit && (why === 'kit' || x.kit[2] === 'more') && !x.kit[0].startsWith('disksYes') ? t.kw[x.kit[0]](x.kit[1]) : null;
+  return h('a.it', { href: x.url, target: '_blank', rel: 'noopener noreferrer', title: x.title }, pic(x.image) ?? h('.ph'), h('div', h('h3', x.title), h('p', h('i.dotc.c-' + x.site), [NAMES[x.site], ...bits].join(' · ')), why && note || kit ? h('p', [why ? note : null, kit].filter(Boolean).join(', ')) : null), h('.p', h('b', x.cents != null ? eur(x.cents) : money(x.price)), x.add ? h('small', t.shipPlus(x.add)) : x.shipping?.cost === 0 ? h('small', t.shipIn) : null, total != null && x.total != null && x.total < total * .985 ? h('em', t.saves(Math.round(total - x.total))) : null, x.total != null && x.no.length === 0 && mid && x.total < mid * .5 ? h('small.odd-t', t.kinds.odd) : null));
 }
 function fold(id, title, kids, big) { return h('details', { open: openD.has(id), ontoggle: e => { e.target.open ? openD.add(id) : openD.delete(id); } }, h('summary', icon('down'), title), kids); }
 let mid = 0;
@@ -233,7 +241,7 @@ api.storage.onChanged.addListener(async (c, area) => {
   if (area === 'session' && c.go?.newValue) { const g = c.go.newValue; const w = WIN || (await api.windows.getCurrent().catch(() => null))?.id; if (g.win === w) { api.storage.session.remove('go'); look(g.tab); } }
   if (area === 'local' && c.cfg) { const old = cfg; await settings(); if (S.step === 'ready' && S.w && DIRECT.some(s => cfg.sites[s] && !old.sites[s])) search(); draw(); }
   if (area === 'local' && c.watches) draw();
-  if (area === 'local' && c.saved) { if (S.ad) S.saved = (await getSaved()).some(x => x.key === keyOf(S.ad)); if (view === 'saved') draw(); }
+  if (area === 'local' && c.saved) { const s = S, k = s.ad && keyOf(s.ad); if (k) s.saved = (await getSaved()).some(x => x.key === k); if (view === 'saved') draw(); }
 });
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => cfg && applyTheme(cfg));
 start();

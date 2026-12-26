@@ -53,6 +53,18 @@ export function sizes(title, nas) {
 }
 const NAS = /\b(nas|synology|qnap|diskstation|terramaster|drobo|asustor|rackstation)\b/, NODISK = /\b(zonder|excl(?:usief|\.)?|exclusive|no|geen|without|ohne|w\/o|sans|senza)\s+(?:de\s+|enige\s+|harde\s*|hard\s*)?(?:schij\w*|hdd'?s?|disks?|disk\s?drives?|drives?|festplatten?|hd'?s?|harddisks?|dischi)\b|\bdiskless\b|\b0\s?gb\b|\bleeg\b|\bleergehause\b|\bbehuizing\b|\bbare\b|\bohne\s+hdd/;
 
+// What is inside a computer: the kind of processor and the memory. Only when there is one clear answer.
+const COMPUTER = /\b(optiplex|elitedesk|prodesk|thinkcentre|esprimo|veriton|expertcenter|thinkpad|latitude|elitebook|probook|zbook|macbook|imac|mac mini|ideapad|vivobook|zenbook|inspiron|vostro|xps|precision|surface|nuc|aspire|pavilion|chromebook|laptop|notebook|workstation|desktop|computer|mini[\s-]?pc|pc)\b/;
+export function insides(text, long) {
+  const p = plain(text).replace(/(\d),(\d)/g, '$1.$2'), found = new Set();
+  for (const m of p.matchAll(/\bc?i([3579])(?=[\s-]?\d{3,5}|\b)/g)) found.add('i' + m[1]); for (const m of p.matchAll(/\bryzen\s*([3579])\b/g)) found.add('Ryzen ' + m[1]); for (const m of p.matchAll(/\bultra\s*([579])\b(?!\s*(gb|tb))/g)) found.add('Ultra ' + m[1]);
+  if (/\bceleron\b/.test(p)) found.add('Celeron'); if (/\bpentium\b|\bg[345]\d{3}t?\b/.test(p)) found.add('Pentium');
+  const all = [...p.matchAll(/(?:\b([124])\s?x\s?|\b)(\d+(?:\.\d+)?)\s?(gb|tb)\b/g)].map(m => { const after = p.slice(m.index + m[0].length, m.index + m[0].length + 26), before = p.slice(Math.max(0, m.index - 24), m.index); return { gb: (+(m[1] ?? 1)) * +m[2] * (m[3] === 'tb' ? 1000 : 1), named: /^\s*(intern\s|werk|so-?dimm\s)?\s*(ram|l?p?ddr\d?\w?|geheugen|werkgeheugen|memory|arbeitsspeicher)\b/.test(after) || /\b(ram|ddr\d|werkgeheugen|geheugen|memory)\s*:?\s*$/.test(before) && !/\d\s?gb\s*(ram|ddr\d|werkgeheugen|geheugen|memory)\s*$/.test(before), disk: /^\s*(\w+\s)?(ssd|hdd|nvme|m\.2|emmc|opslag|schijf|storage)\b/.test(after), up: /\b(tot|max|maximaal|up to|uitbreid\w*)\s*(\w+\s)?$/.test(before) }; }).filter(x => !x.up);
+  const said = [...new Set(all.filter(x => x.named && x.gb <= 256).map(x => x.gb))]; let ram = said.length === 1 ? said[0] : null; if (!said.length && !long) { const small = all.filter(x => !x.disk && x.gb >= 2 && x.gb <= 64).map(x => x.gb), big = all.some(x => x.gb >= 100); if (small.length === 1 && (big || small[0] <= 32)) ram = small[0]; }
+  return { cpu: found.size === 1 ? [...found][0] : null, ram };
+}
+const weak = c => /^(celeron|pentium)$/i.test(c), better = (want, got) => weak(want) ? !weak(got) : !weak(got) && want.slice(0, -1) === got.slice(0, -1) && got.slice(-1) > want.slice(-1);
+
 // Disks in a longer text: only when it says that they are there, or that they are not.
 export function textDisks(text) {
   const p = plain(text).slice(0, 2500); if (NODISK.test(p.replace(/\b(leeg|behuizing|bare)\b/g, ' '))) return 0;
@@ -106,8 +118,8 @@ export function read(title, more = {}) {
   const stop = t.findIndex((x, i) => i > 1 && /^(met|incl|inclusief|inkl|with|mit|voor|for|fur)$/.test(x) && t.slice(0, i).filter(y => word(y)).length > 1), lead = stop < 0 ? t : t.slice(0, stop), dull = lead.filter(x => word(x) && !DULL.test(x)).length > 1;
   const words = base ? [] : [...new Set(lead.filter((x, i) => (word(x) || VARIANT.has(x) && i > 0 && (word(t[i - 1]) || VARIANT.has(t[i - 1])) && x.length > 1 || /^gen\d+$/.test(x)) && !isSpec(t, i) && !(dull && DULL.test(x))))].slice(0, 4);
   const f = base ? form(title) : null; let term = say({ t, brand, brandAt, base, vars, names, words, number, from, to, pre }); if (f && !term.includes(f.word)) term = term.replace(/ Mini$/, '') + ' ' + f.word;
-  const z = sizes(title, nas), nodisk = nas && NODISK.test(p);
-  const whole = CHIP.test(base) && WHOLE.test(p); if (whole) term += ' PC'; const size = inch(title, { base }); if (size && size >= 32) term += ` ${size} inch`; return { term, brand, base, vars, whole, inch: size, types: base ? [] : types(title), form: f, desk: DESK.test(p), pre, names, words, number, nas, storage: nas ? null : z.best >= 16 ? z.best : null, disks: nas ? nodisk && !(z.total >= 60) ? 0 : z.total >= 60 ? z.total : null : null, tokens: t };
+  const comp = COMPUTER.test(p) && !nas && !/^(rtx|gtx|rx|ryzen|threadripper)/.test(base), inner = comp ? insides(title) : {}; const z = sizes(title, nas), nodisk = nas && NODISK.test(p);
+  const whole = CHIP.test(base) && WHOLE.test(p); if (whole) term += ' PC'; const size = inch(title, { base }); if (size && size >= 32) term += ` ${size} inch`; return { term, brand, base, vars, whole, comp, cpu: inner.cpu ?? null, ram: inner.ram ?? null, inch: size, types: base ? [] : types(title), form: f, desk: DESK.test(p), pre, names, words, number, nas, storage: nas ? null : z.best >= 16 ? z.best : null, disks: nas ? nodisk && !(z.total >= 60) ? 0 : z.total >= 60 ? z.total : null : null, tokens: t };
 }
 
 // How people would type it in a search box.
@@ -236,9 +248,11 @@ const row = (title, base) => { const n = /\d+$/.exec(base)?.[0]; return !!n && n
 export function differs(want, got) {
   if (want.inch && got.inch && want.inch !== got.inch) return ['inch', got.inch];
   if (want.nas) { if (want.disks == null || got.disks == null) return got.disks > 0 && want.disks == null ? ['disksYes', got.disks] : null; if (want.disks === got.disks) return null; if (!want.disks) return ['disksYes', got.disks]; if (!got.disks) return ['disksNo']; return ['disksOther', got.disks]; }
+  // A slower processor or less memory is another computer. A faster one is fine to show, but it does not count for the price.
+  const c = want.cpu && got.cpu && want.cpu !== got.cpu, r = want.ram && got.ram && want.ram !== got.ram; if (c && !better(want.cpu, got.cpu)) return ['cpu', got.cpu]; if (r && got.ram < want.ram) return ['ram', got.ram];
   // 240, 250 and 256 GB are the same class, and in an office computer the disk hardly matters: you can swap it.
   if (want.storage && got.storage && !want.desk && Math.abs(want.storage - got.storage) > Math.max(want.storage, got.storage) * .07) return ['storage', got.storage];
-  return null;
+  return c ? ['cpu', got.cpu, 'more'] : r ? ['ram', got.ram, 'more'] : null;
 }
 export const several = title => { const m = /(?:\b(\d)x\s*(?:[-|)]|$)|\b(?:stereo\s?paar)\b|(?:^|\b(?:van|partij|totaal|nog|nieuwe|keurige|mooie)\s|[,(|:-]\s*)(\d{1,3})\s?x(?=[\s),]|$)|\b(\d{1,3})\s?(?:stuks|st\.?|stk|pcs)\b|\bset van (\d+)|\bpartij\b|\blot of (\d+)|\b(twee|drie|vier|vijf)\b)/.exec(plain(title).replace(/\d+\s*x\s*\d+([.,]\d+)?\s*(tb|gb|mb|ghz|mhz|mm|cm|w\b|"|usb|hdmi|bay|1g|2\.5g|10g)?\S*/g, ' ').replace(/\d+\s?x\s*(usb|hdmi|bay|lan|sata|sd|ddr|m\.?2|nvme|hdd|ssd|thunderbolt|displayport|dp)/g, ' ')); if (!m) return 0; return +(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]) || ({ twee: 2, drie: 3, vier: 4, vijf: 5 }[m[6]] ?? 2); };
 export const wanted = title => /^\s*(gezocht|gevraagd|gez\b|wanted|suche|gesucht|zoek\b|ik zoek|wtb|te koop gevraagd|inkoop|te huur|huur\b|verhuur)|\bhuren\b|\b(gezocht|gevraagd|gesucht|te huur)\s*(!|$|[|:\/-])|\bwij kopen\b|\b(wilt u|wil je)\b.*\bverkopen\b|\bverkopen\s*\?/.test(plain(title));

@@ -26,6 +26,7 @@ const RULES = [
   [0, W`\b(waterschade|water damage|wasserschaden|brandschade|icloud(?:\s+|-)?(?:lock(?:ed)?|vergrendeld|slot)|vergrendeld op icloud)\b`],
   [1, W`\b(barst|barsten|barstje|barstjes|gebarsten|scheur|scheurtje|scheuren|cracked|crack|cracks|gesprungen|riss|risse)\b`],
   [1, W`\b(gebreken|mankement|mankementen|storing|storingen|haperingen|hapert|issue|issues|problemen|macken|faulty|mangel|kuren)\b`],
+  [1, W`\b(?:(?:scherm|display)\s?schade|schade (?:aan|op|in) (?:het |de |t )?(?:beeld)?(?:scherm|display)|(?:damaged|cracked|broken) (?:screen|display)|(?:screen|display) (?:damage|damaged|cracked)|displayschaden)\b`],
   [1, W`\b(?:dode pixels?|dead pixels?|inbranding|burn(?:-| )in|vlekken in (?:het )?scherm|backlight bleed)\b`],
   [1, W`\b(?:deuk|deuken|flinke krassen|diepe krassen|diepe kras|veel krassen|zware gebruikssporen|duidelijke gebruikssporen|dent|dents|deep scratch(?:es)?|delle|dellen|beule|tiefe kratzer)\b`],
   [1, W`\b(?:(?:accu|batterij|battery|akku)\s+(?:is\s+)?(?:slecht|zwak|versleten|snel leeg|bad|dead|schwach|aan vervanging toe)|opknapper|kluspunt|klusproject)\b`],
