@@ -78,12 +78,16 @@ async function dig() {
 }
 function result() { const f = freshNow(); return check({ ad: S.ad, w: S.w, lists: Object.values(S.lists).flat(), c: cfg, fresh: f && !f.soft && !f.old && !f.here ? f.cents : null, home: homeOf(cfg) }); }
 // Tweakers and eBay: a normal tab, in front. It is read when it is ready and you are looking at it.
-async function openTab(site, front = true) {
+async function openTab(site, ahead = true) {
   const me = run, old = [...tabs].find(([, x]) => x.site === site && x.run === me)?.[0]; if (old && S.st[site] !== 'ok' && await show(old)) return void readSearch(old); if (!await allowed(site) && !await ask(site)) { S.st[site] = 'needs'; return draw(); }
   // The list of the Pricewatch is still open in its tab? Then the page of the product opens there, and not in yet another tab.
-  const page = site === 'pricewatch' ? pwPage() : '', r = await goTo(page || SEARCH[site](S.term), front, page && old); if (!r || me !== run) return;
-  tabs.set(r.id, { site, run: me }); if (S.st[site] !== 'ok' || page) S.st[site] = 'open'; draw(); if (r.known) readSearch(r.id);
+  const gate = S.st[site] === 'tabwall', from = gate ? await front() : null, page = site === 'pricewatch' ? pwPage() : '', r = await goTo(page || SEARCH[site](S.term), ahead, page && old); if (!r || me !== run) return;
+  tabs.set(r.id, { site, run: me, back: gate && !r.known ? from?.id : null }); if (!gate && (S.st[site] !== 'ok' || page)) S.st[site] = 'open'; draw(); if (r.known) readSearch(r.id);
 }
+// You have chosen? Then the tab closes and you are back where you were.
+async function goBack(id, x) { if (!x.back || !await show(x.back)) return; tabs.delete(id); await api.tabs.remove(id).catch(() => {}); }
+// The site lets you in: whatever waited for that looks along again.
+function letIn(host) { if (shut.delete(host) && cfg.all && S.step === 'ready') (async () => { for (const s of ['tweakers', 'pricewatch', 'ebay']) if (HOSTS[s] === host && S.st[s] === 'tabwall') { delete S.st[s]; await quiet(s); } })(); }
 // Every link goes through here. Is that exact page open already? Then you go to that tab, and no new one is opened.
 const went = new Map(), bare = u => { const x = String(u ?? '').replace(/#.*$/, '').replace(/\/$/, '').replace(/\+/g, ' '); try { return decodeURIComponent(x); } catch { return x; } }; let going = Promise.resolve();
 async function show(id) { const x = await api.tabs.update(id, { active: true }).catch(() => null); if (x) await api.windows.update(x.windowId, { focused: true }).catch(() => {}); return x; }
@@ -102,25 +106,24 @@ const todo = () => SITES.filter(s => cfg.sites[s] && !DIRECT.includes(s) && !S.s
 async function openAll() { const l = todo(); for (const s of l) if (s !== l[0]) await openTab(s, false); if (l[0]) await openTab(l[0]); }
 const later = ms => new Promise(r => setTimeout(r, ms));
 async function readSearch(id) {
-  const x = tabs.get(id); if (!x || x.busy) return; if (x.run !== run) return void tabs.delete(id); x.busy = true;
+  const x = tabs.get(id); if (!x) return; if (x.busy) { x.more = true; return; } if (x.run !== run) return void tabs.delete(id); x.busy = true;
   try {
     for (let i = 0; i < 4; i++) {
       await later(i ? 900 : 350); const tab = await api.tabs.get(id).catch(() => null); if (!tab || x.run !== run || !tabs.has(id)) return; if (!tab.active || tab.status === 'loading') return;
       const r = await readTab(id); if (x.run !== run || !tabs.has(id)) return; if (went.has(id) && tab.url && (r.type === 'list' || r.type === 'new' || r.type === 'shop')) went.get(id).at = bare(tab.url);
       if (take(x.site, r)) {
         // You let the site in? Then the rest of it can look along again.
-        if (shut.delete(HOSTS[x.site]) && cfg.all) for (const s of ['tweakers', 'pricewatch']) if (s !== x.site && HOSTS[s] === HOSTS[x.site] && S.st[s] === 'tabwall') { delete S.st[s]; quiet(s); }
-        draw(); if (r.type === 'shop' || r.items.length) return; continue;
+        letIn(HOSTS[x.site]); draw(); if (r.type === 'shop' || r.items.length || i === 3) return void await goBack(id, x); continue;
       }
       if (r.type === 'ad' || r.type === 'shop') return void tabs.delete(id);
-      if (S.st[x.site] !== 'ok') { S.st[x.site] = r.type === 'wall' ? 'tabwall' : 'open'; draw(); }
+      if (S.st[x.site] !== 'ok') { S.st[x.site] = r.type === 'wall' || r.type === 'closed' ? 'tabwall' : 'open'; draw(); }
     }
-  } finally { x.busy = false; }
+  } finally { x.busy = false; if (x.more) { x.more = false; readSearch(id); } }
 }
 const merge = (a, b, k) => { const m = new Map((a ?? []).map(x => [x[k], x])); for (const x of b) m.set(x[k], x); return [...m.values()].slice(0, 400); };
-api.tabs.onUpdated.addListener((id, d, tab) => { const w = went.get(id); if (w && !w.at && d.status === 'complete') w.at = bare(tab?.url); if (tabs.has(id) && d.status === 'complete') readSearch(id); if (id === S.tab && d.status === 'loading' && S.step !== 'busy') moved = true; if (id === S.tab || id === cur?.id) { if (d.url || d.status) here(); } });
+api.tabs.onUpdated.addListener((id, d, tab) => { const w = went.get(id); if (w && !w.at && d.status === 'complete') w.at = bare(tab?.url); if (tabs.has(id) && d.status === 'complete') readSearch(id); else if (shut.size && d.status === 'complete' && !hid.has(id)) for (const s of ['tweakers', 'ebay']) if (tab?.url?.startsWith(HOSTS[s].slice(0, -1))) letIn(HOSTS[s]); if (id === S.tab && d.status === 'loading' && S.step !== 'busy') moved = true; if (id === S.tab || id === cur?.id) { if (d.url || d.status) here(); } });
 api.tabs.onActivated.addListener(({ tabId }) => { if (tabs.has(tabId)) readSearch(tabId); here(); });
-api.tabs.onRemoved.addListener(id => { went.delete(id); const x = tabs.get(id); if (!x) return; tabs.delete(id); if (x.run === run && S.st[x.site] !== 'ok') { delete S.st[x.site]; draw(); } });
+api.tabs.onRemoved.addListener(id => { went.delete(id); const x = tabs.get(id); if (!x) return; tabs.delete(id); if (x.run === run && S.st[x.site] !== 'ok' && !shut.has(HOSTS[x.site])) { delete S.st[x.site]; draw(); } });
 
 // Are you looking at another page now? Then the button on top turns blue. It never looks by itself.
 let elsewhere = false, moved = false, cur = null;
@@ -253,8 +256,8 @@ function fold(id, title, kids, big) { return h('details', { open: openD.has(id),
 let mid = 0;
 // The sites on one line: how many fit there, or a click to look there too. Going to a site is always one click.
 function sitePills(r) {
-  const l = SITES.filter(s => cfg.sites[s] && s !== 'pricewatch'), asks = l.some(s => ['tabwall', 'wall'].includes(S.st[s])), wait = l.some(s => !DIRECT.includes(s) && !['ok', 'busy'].includes(S.st[s]));
-  return [h('.pills', l.map(s => { const st = S.st[s], n = r.keep.filter(x => x.site === s).length; return h('button.pill' + (st === 'ok' ? '.done' : ''), { type: 'button', id: 'go-' + s, title: t.openOn(NAMES[s]), onclick: () => openSite(s) }, h('i.dotc.c-' + s), NAMES[s], st === 'ok' ? h('b', String(n)) : st === 'busy' ? h('.spin') : icon(['net', 'wall', 'tabwall', 'needs'].includes(st) ? 'warn' : 'out')); })), asks ? h('p.sm.mut', t.pillW) : wait ? h('p.sm.mut', t.pillH) : null];
+  const l = SITES.filter(s => cfg.sites[s] && s !== 'pricewatch'), asks = l.some(s => S.st[s] === 'wall'), gates = SITES.filter((s, i, a) => cfg.sites[s] && S.st[s] === 'tabwall' && a.findIndex(o => cfg.sites[o] && S.st[o] === 'tabwall' && HOSTS[o] === HOSTS[s]) === i), wait = l.some(s => !DIRECT.includes(s) && !['ok', 'busy', 'tabwall'].includes(S.st[s]));
+  return [h('.pills', l.map(s => { const st = S.st[s], n = r.keep.filter(x => x.site === s).length; return h('button.pill' + (st === 'ok' ? '.done' : ''), { type: 'button', id: 'go-' + s, title: t.openOn(NAMES[s]), onclick: () => openSite(s) }, h('i.dotc.c-' + s), NAMES[s], st === 'ok' ? h('b', String(n)) : st === 'busy' ? h('.spin') : icon(['net', 'wall', 'tabwall', 'needs'].includes(st) ? 'warn' : 'out')); })), gates.map(s => { const n = s === 'ebay' ? 'eBay' : 'Tweakers'; return h('.gate', h('b', s === 'ebay' ? t.gateO(n) : t.gateT(n)), h('p.sm', t.gateP), btn('.go', 'out', t.gateB(n), () => openTab(s), { id: 'gate-' + s })); }), asks ? h('p.sm.mut', t.pillW) : wait ? h('p.sm.mut', t.pillH) : null];
 }
 function resultCard(a, r) {
   S.odd = r.odd; const sell = a && r.total != null, cheap = sell ? r.cheaper : [], rest = r.keep.filter(x => !cheap.includes(x) && !r.low.includes(x)), kids = [sitePills(r), FAKES.test(S.w.term) ? h('p.sm.fake', icon('warn'), t.fakes) : null], MAX = 60; if (!Object.keys(S.lists).length) { kids.push(h('p.mut.none', Object.values(S.st).includes('busy') ? t.busy : t.pillH)); return h('section.card', kids); } if (sell) kids.push(h('.hd', h('h2', cheap.length ? t.cheaper(cheap.length) : t.noCheaper)), ...cheap.slice(0, MAX).map(x => item(x, r.total)));
@@ -323,12 +326,15 @@ function watchRow(w) {
 // ---------- Start
 const WIN = +new URLSearchParams(location.search).get('win') || 0;
 async function settings() { cfg = await getCfg(); t = words(isNl(cfg)); applyTheme(cfg); document.documentElement.lang = isNl(cfg) ? 'nl' : 'en'; }
+// One click is one check, also when the window is still opening: then the click can come in twice, or just after the window looked by itself.
+let lastGo = 0, alone = { tab: 0, at: 0 }, isUp; const up = new Promise(y => { isUp = y; });
+function clicked(g) { if (g.at === lastGo) return; lastGo = g.at; api.storage.session.remove('go'); if (g.tab === alone.tab && g.at <= alone.at + 2000) return; look(g.tab); }
 async function start() {
-  await settings(); sweep(); await load(); news = await api.runtime.sendMessage({ type: 'news' }).catch(() => '') || ''; draw();
-  const { go } = await api.storage.session.get('go').catch(() => ({})); if (go && Date.now() - go.at < 15000 && (!WIN || go.win === WIN)) { api.storage.session.remove('go'); return look(go.tab); } const tab = await front(); if (tab && isAd(tab.url)) look(tab.id); else { await here(); draw(); } here();
+  await settings(); sweep(); await load(); isUp(); news = await api.runtime.sendMessage({ type: 'news' }).catch(() => '') || ''; draw();
+  const { go } = await api.storage.session.get('go').catch(() => ({})); if (go && Date.now() - go.at < 15000 && (!WIN || go.win === WIN)) return clicked(go); if (lastGo) return; const tab = await front(); if (lastGo) return; if (tab && isAd(tab.url)) { alone = { tab: tab.id, at: Date.now() }; look(tab.id); } else { await here(); draw(); } here();
 }
 api.storage.onChanged.addListener(async (c, area) => {
-  if (area === 'session' && c.go?.newValue) { const g = c.go.newValue; const w = WIN || (await api.windows.getCurrent().catch(() => null))?.id; if (g.win === w) { api.storage.session.remove('go'); look(g.tab); } }
+  if (area === 'session' && c.go?.newValue) { const g = c.go.newValue; const w = WIN || (await api.windows.getCurrent().catch(() => null))?.id; if (g.win === w) { await up; clicked(g); } }
   if (area === 'local' && c.cfg) { const old = cfg; await settings(); if (S.step === 'ready' && S.w && (SITES.some(s => cfg.sites[s] && !old.sites[s] && (cfg.all || DIRECT.includes(s))) || cfg.all && !old.all)) search(); draw(); }
   if (area === 'local' && c.watches) draw();
   if (area === 'local' && c.saved) { const s = S, k = s.ad && keyOf(s.ad); if (k) s.saved = (await getSaved()).some(x => x.key === k); if (view === 'saved') draw(); }

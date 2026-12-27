@@ -15,7 +15,7 @@
 
 ---
 
-A table, a bike, a winter coat or a phone: what is it really worth second hand? FairMark compares an ad with what others ask for the same thing, and says in plain words what it found. There is no account, and what you look at stays in your browser.
+A table, a bike, a winter coat or a box of Lego: what is it really worth second hand? FairMark compares an ad with what others ask for the same thing, and says in plain words what it found. There is no account, and what you look at stays in your browser.
 
 <p align="center"><img src="docs/screenshots/check.png" width="372" alt="FairMark next to an ad for a chair: too expensive, and five cheaper ones"></p>
 
@@ -34,7 +34,7 @@ A table, a bike, a winter coat or a phone: what is it really worth second hand? 
 
 **Looking out for you**
 - Warns when a price is really far too low, when a seller has only just started, asks you to pay first, or wants to talk outside the site.
-- Gives you the right questions for the seller, ready to copy. For a table that is the size, for a phone the battery.
+- Gives you the right questions for the seller, ready to copy. For a table that is the size, for a sofa if it comes from a home without smokers.
 
 **In a web shop**
 - Works on a product in almost any shop. It tells you if it is cheaper new somewhere else, and what second hand saves.
@@ -49,7 +49,7 @@ A table, a bike, a winter coat or a phone: what is it really worth second hand? 
 - On from the start. The shield next to Check turns it off and on.
 
 **More second hand sites**
-- 2dehands, Used Products (shops all over the Netherlands, with warranty) and Leapp (refurbished Apple, with warranty) can be switched on in the settings.
+- 2dehands, Used Products (shops all over the Netherlands, with warranty) and Leapp (refurbished, with warranty) can be switched on in the settings.
 - Vinted, Back Market and Refurbed do not allow programs to read them, so for those there is only a link.
 
 ## Screenshots
@@ -129,7 +129,7 @@ The extensions end up in `out/fairmark` and `out/fairmark-firefox`, and the two 
 | `build` | Turns `ext` into an extension for each browser |
 | `test` | The tests, and the made up pages they run on |
 
-The browser tests use the Edge of your computer. For Chrome, set `BROWSER_EXE` to its `chrome.exe`. No test opens a real site.
+The browser tests use the Edge of your computer. For Chrome, set `BROWSER_EXE` to its `chrome.exe`. No test opens a real site, and the tests stop when another extension is on.
 
 | Test | Question |
 |---|---|
@@ -145,6 +145,8 @@ The browser tests use the Edge of your computer. For Chrome, set `BROWSER_EXE` t
 | `test/deep.mjs` | Does it read the ads behind the results, calmly and correctly? |
 | `test/ebay.mjs` | Does it read eBay, also the way it looks now? |
 | `test/ads.mjs` | Do the banners go and do the sellers stay? |
+| `test/gate.mjs` | The cookie choice of Tweakers: does it ask you, and go on by itself after that? |
+| `test/firefox.mjs` | Does it all work in a real Firefox too? Set `FIREFOX_EXE` to your `firefox` |
 | `test/stress.mjs 1-250` | Does it stay right 250 times in a row, with something else every time? |
 
 `test/shots.mjs` makes the pictures on this page.

@@ -183,6 +183,7 @@ globalThis.fairmarkRead ??= (() => {
   }
 
   function page() {
+    if (host === 'myprivacy.dpgmedia.nl') return { type: 'wall', site: 'tweakers', seen: document.visibilityState === 'visible' }; // the cookie choice of Tweakers
     let r = null; const wall = /captcha|robot|zijn we je even kwijt|pardon our interruption|even geduld|access denied/i.test(document.title) || !!q('#captcha, .g-recaptcha, iframe[src*="captcha"]') && !q('li.s-card, h1.x-item-title__mainTitle');
     if (site === 'marktplaats' || site === '2dehands') { r = safe(mpAd); if (!r) { const n = q('#__NEXT_DATA__'); r = n ? safe(() => mpList(JSON.parse(n.textContent), location.origin)) : null; if (r) r.site = site; } if (!r && /\/(v|a)\//.test(location.pathname)) return { type: 'gone', site }; }
     else if (site === 'tweakers') r = safe(tweakers);
