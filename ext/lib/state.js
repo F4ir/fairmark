@@ -12,8 +12,8 @@ const LABELS = [
 ];
 export const fromLabel = s => { const p = plain(s).trim(); if (!p) return null; const x = LABELS.find(l => l[0].test(p)); return x ? x[1] : null; };
 
-const NOT = /\b(niet|geen|nooit|zonder|nergens|no|not|never|without|kein|keine|keinerlei|nicht|ohne|nie|vrij van|free of|0|geen enkele)\s+(?:\w+\s+){0,2}$/;
-const PAST = /\b(vervangen|gerepareerd|gemaakt|hersteld|opgelost|verholpen|vernieuwd|replaced|repaired|fixed|ersetzt|repariert|was|waren|had|mocht|mochten|indien|als|wanneer|bij|if|falls|kan|kunnen|zou)\b/;
+const NOT = /\b(jamais|aucun|aucune|sans|pas|niet|geen|nooit|zonder|nergens|no|not|never|without|kein|keine|keinerlei|nicht|ohne|nie|vrij van|free of|0|geen enkele)\s+(?:\w+\s+){0,2}$/;
+const PAST = /\b(vervangen|gerepareerd|gemaakt|hersteld|opgelost|verholpen|vernieuwd|replaced|repaired|fixed|ersetzt|repariert|remplace|remplacee|reparee?|etait|was|waren|had|mocht|mochten|indien|(?<!\b(?:verkocht|verkoop|verkopen|aangeboden|hem|haar|deze|die|dus|alleen|enkel|geadverteerd)\s)als|wanneer|bij|if|falls|kan|kunnen|zou)\b/;
 const LATER = /\b(vervangen|gerepareerd|hersteld|opgelost|verholpen|vernieuwd|replaced|repaired|fixed|ersetzt|repariert)\b/;
 const W = String.raw;
 const RULES = [
@@ -23,6 +23,10 @@ const RULES = [
   [0, W`\b(?:does|will|do)(?:n't| not)\s+(?:work|turn on|power on|boot|start|charge)\b`],
   [0, W`\b(?:voor|als|for|fur|as)\s+(?:de\s+)?(?:onderdelen|spare parts|parts|ersatzteile|sloop|bastler)\b`, 'parts'],
   [0, W`\b(?:niet(?:-|\s)?werkend[e]?|not working|non(?:-|\s)?working|nicht funktionsfahig|ohne funktion)\b`],
+  [0, W`\b(?:(?:is|zijn|ging|was|toch)\s+(?:helaas\s+|nu\s+|ineens\s+|opeens\s+|plotseling\s+)?stuk\s+gegaan|(?:is|zijn)\s+(?:helaas\s+|nu\s+|wel\s+)?stuk(?=\s*(?:[.,!;]|$|en\b|dus\b|maar\b)))`],
+  [1, W`\bvoor\s+(?:de\s+|een\s+)?(?:knutselaars?|handige\s*(?:harry|klusser|knutselaar|man|jongen)?|hobbyist|doe-het-zelver)\b`],
+  [0, W`\ben panne\b|\bhors[\s-]service\b|\bhs\b(?=\s*(?:[,.!)]|$))|\bne\s+(?:fonctionne|marche|demarre|charge)\s+(?:pas|plus)\b|\bne\s+s'allume\s+(?:pas|plus)\b|\bpour\s+(?:les\s+)?pieces\b|\bdefectueu(?:x|se)\b`],
+  [1, W`\b(casse|cassee|fissure|fissuree|fele|felee)\b|\bpour\s+bricoleurs?\b`],
   [0, W`\b(waterschade|water damage|wasserschaden|brandschade|icloud(?:\s+|-)?(?:lock(?:ed)?|vergrendeld|slot)|vergrendeld op icloud)\b`],
   [1, W`\b(barst|barsten|barstje|barstjes|gebarsten|scheur|scheurtje|scheuren|cracked|crack|cracks|gesprungen|riss|risse)\b`],
   [1, W`\b(gebreken|mankement|mankementen|storing|storingen|haperingen|hapert|issue|issues|problemen|macken|faulty|mangel|kuren)\b`],

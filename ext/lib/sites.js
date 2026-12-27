@@ -31,6 +31,20 @@ export function direct(site, term, signal) {
   };
   const p = (line.get(site) ?? Promise.resolve()).then(run); line.set(site, p.catch(() => {})); return p;
 }
+// All of one ad, on the sites that give their results in one page. One at a time, and never faster than you could click.
+const CALM = 1000, texts = new Map(), DAY = 60 * 60e3; let queue = Promise.resolve(), before = 0;
+export const READS = 12;
+export function whole(x, signal) {
+  const old = texts.get(x.url); if (old && Date.now() - old.at < DAY) return Promise.resolve(old.ad); const host = new URL(HOSTS[x.site]).host; if (!WATCHED.includes(x.site) || new URL(x.url).host !== host) return Promise.resolve(null);
+  const run = async () => {
+    const wait = before + CALM - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); if (signal?.aborted) throw new Error('stop'); before = Date.now();
+    const r = await fetch(x.url, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) }); if ([403, 405, 429].includes(r.status)) throw new Error('wall'); if (r.status === 404 || r.status === 410) return { gone: true }; if (!r.ok) throw new Error('net'); if (new URL(r.url).host !== host) throw new Error('wall');
+    const html = await r.text(), ad = html.length < 6e6 ? globalThis.fairmarkRead.mpFull(html) : null, out = ad?.id === x.id ? ad : null; if (texts.size > 200) texts.clear(); texts.set(x.url, { at: Date.now(), ad: out }); return out;
+  };
+  const p = queue.then(run); queue = p.catch(() => {}); return p;
+}
+// What the whole ad says goes on top of what the list said. The short text stays, to recognise the product by.
+export const fill = (x, a) => !a ? { ...x, read: 1 } : a.gone ? { ...x, read: 1, gone: true, reserved: true } : { ...x, read: 2, short: x.short ?? x.text, text: a.text || x.text, attrs: [...(x.attrs ?? []), ...a.attrs], price: a.price.kind === 'NONE' && a.price.cents == null && x.price.cents ? x.price : a.price, reserved: x.reserved || a.reserved, stateLabel: a.stateLabel || x.stateLabel, shipping: { pickup: a.shipping.pickup ?? x.shipping?.pickup ?? null, send: a.shipping.send ?? x.shipping?.send ?? null, cost: a.shipping.cost ?? x.shipping?.cost ?? null } };
 // Asks the page itself what is on it. Only works on the sites FairMark may read, or right after a click on the button.
 export async function readTab(id) {
   try { await api.scripting.executeScript({ target: { tabId: id }, files: ['/content/read.js'] }); const [r] = await api.scripting.executeScript({ target: { tabId: id }, func: () => globalThis.fairmarkRead.page() }); return r?.result ?? { type: 'none' }; } catch { return { type: 'closed' }; }

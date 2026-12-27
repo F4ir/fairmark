@@ -9,13 +9,13 @@ export const RADII = [0, 5, 10, 15, 25, 50, 75, 100, 150];
 
 export const DEFAULTS = {
   lang: 'auto', theme: 'dark', postcode: '', land: 'nl', radius: 0, sendFar: true,
-  sites: { marktplaats: true, '2dehands': false, tweakers: true, pricewatch: true, ebay: true, usedproducts: false, leapp: false }, auto: true, all: true, history: true,
+  sites: { marktplaats: true, '2dehands': false, tweakers: true, pricewatch: true, ebay: true, usedproducts: false, leapp: false }, auto: true, all: true, deep: true, history: true,
   minState: 2, noParts: true, sameKit: true, maybe: false, reserved: false, abroad: true,
   get: 'any', addShip: true, minRating: 0, unknownSeller: true, minPrice: 0, maxPrice: 0, skip: '', warn: true, news: true, watch: true, hours: { from: 8, to: 22 },
 };
 const one = (...a) => v => a.includes(v), bool = v => typeof v === 'boolean', whole = max => v => Number.isInteger(v) && v >= 0 && v <= max;
 const CHECK = {
-  lang: one('auto', 'nl', 'en'), theme: one('auto', 'dark', 'light'), postcode: v => typeof v === 'string' && /^(\d{4}\s?([A-Za-z]{2})?)?$/.test(v), land: one('nl', 'be'), radius: v => RADII.includes(v), sendFar: bool, auto: bool, all: bool, history: bool,
+  lang: one('auto', 'nl', 'en'), theme: one('auto', 'dark', 'light'), postcode: v => typeof v === 'string' && /^(\d{4}\s?([A-Za-z]{2})?)?$/.test(v), land: one('nl', 'be'), radius: v => RADII.includes(v), sendFar: bool, auto: bool, all: bool, deep: bool, history: bool,
   minState: one(0, 1, 2, 3, 4), noParts: bool, sameKit: bool, maybe: bool, reserved: bool, abroad: bool, get: one('any', 'pickup', 'send'), addShip: bool, minRating: one(0, 3.5, 4, 4.5, 4.8), unknownSeller: bool, minPrice: whole(1e6), maxPrice: whole(1e6), skip: v => typeof v === 'string' && v.length <= 300, warn: bool, news: bool, watch: bool, hours: v => !!v && [v.from, v.to].every(h => Number.isInteger(h) && h >= 0 && h <= 23),
 };
 // Whatever is stored or imported, only what fits gets through.

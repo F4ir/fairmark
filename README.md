@@ -13,6 +13,8 @@ FairMark is an extension for Edge, Chrome, Brave and Firefox. Open an ad on Mark
 
 It knows the difference between a DS214, a DS214+ and a DS214play, and leaves out loose parts, broken ones, empty boxes, copies and "wanted" ads. You can always change the product yourself.
 
+It also reads the ads themselves. A book about a Raspberry Pi 5 is not a Raspberry Pi 5, and an ad that says further down that it is only the box, or that it does not work, is left out too. Every ad that is left out is still there under "Left out", with the reason.
+
 Looking at another page? Click **Check** at the top of the window. In web shops your browser asks once if FairMark may read pages there. It only does that when you click.
 
 ## In a web shop
@@ -44,7 +46,7 @@ FairMark looks once a day if there is a new version. Point at its folder once, a
 ## Good to know
 
 - It estimates. It compares asking prices, not what people really paid.
-- Marktplaats, 2dehands, Used Products and Leapp are searched directly: one page per click, without your cookies. The price watch does the same on Marktplaats and 2dehands, at most twice a day per product and for ten products at most.
+- Marktplaats, 2dehands, Used Products and Leapp are searched directly: one page per click, without your cookies. On Marktplaats and 2dehands FairMark then opens at most twelve of the ads it found, one per second, to read the whole text. You can turn that off under Settings. The price watch does the same on Marktplaats and 2dehands, at most twice a day per product and for ten products at most.
 - Tweakers, the Pricewatch and eBay: after your click, FairMark opens one ordinary page per site in a tab behind yours, reads it and closes it again. These sites would rather not have programs that search, so it never does this on its own, and the price watch does not look there. You can turn it off under Settings, All sites by itself: then you open them yourself.
 - It does not get around checks, logins or blocks. If a site says no, it stops.
 - FairMark does not belong to any of these sites.
@@ -61,12 +63,17 @@ Nothing to install, only Node.
 node build/build.mjs --zip
 node test/unit.mjs
 node test/fuzz.mjs
+node test/forms.mjs
+node test/pairs.mjs
+node test/texts.mjs
 node test/settings.mjs
 node test/panel.mjs
 node test/shops.mjs
+node test/deep.mjs
+node test/stress.mjs 1-250
 ```
 
-The browser tests use the Edge or Chrome of your computer, on made up pages.
+The browser tests use the Edge of your computer, on made up pages. For Chrome, set `BROWSER_EXE` to its `chrome.exe`.
 
 Postcodes and places: [GeoNames](https://www.geonames.org), CC BY 4.0. Code: GPL-3.0.
 

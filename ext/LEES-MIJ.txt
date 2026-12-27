@@ -13,6 +13,7 @@ GEBRUIKEN
 - Meer tweedehands sites (2dehands, Used Products, Leapp) zet je aan bij Instellingen.
 - Wat je hebt gecheckt staat bij Instellingen, Geschiedenis.
 - FairMark kijkt dan zelf op Marktplaats, Tweakers en eBay. Dat kun je uitzetten bij Instellingen, "Alle sites vanzelf".
+- FairMark leest daarna zelf de advertenties na (hooguit twaalf). Wat iets anders blijkt te zijn, staat onder "Weggelaten" met de reden.
 - Klik op het belletje om een product in de gaten te houden. Je krijgt een melding als hij goedkoop genoeg is.
 - Klik op het tandwiel voor je postcode en de andere instellingen.
 

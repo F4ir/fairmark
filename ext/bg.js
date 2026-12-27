@@ -31,7 +31,14 @@ async function plan() { const need = (await getCfg()).watch && (await getWatches
 api.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.watches || c.cfg)) plan(); });
 api.alarms.onAlarm.addListener(async a => { if (a.name === 'watch') return watching(); if (a.name === 'news' && (await getCfg()).news) look(true).catch(() => {}); });
 api.notifications.onClicked.addListener(id => { if (id.startsWith('watch:')) { api.notifications.clear(id); const u = id.slice(6); if (/^https:\/\/(www\.marktplaats\.nl|www\.2dehands\.be)\//.test(u)) api.tabs.create({ url: u }); return; } if (id !== 'version') return; api.notifications.clear(id); api.tabs.create({ url: api.runtime.getURL('ui/options.html#app') }); });
-api.runtime.onMessage.addListener((m, from, answer) => { if (from.id !== api.runtime.id) return; if (m?.type === 'news') { news().then(answer, () => answer('')); return true; } if (m?.type === 'glance') { glance(String(m.id), { quiet: true }).then(r => answer({ state: r?.state }), () => answer({ state: 'net' })); return true; } if (m?.type === 'look') { look(false).then(v => answer({ v }), () => answer({ fail: true })); return true; } });
+// A page that is read behind the window. If the window closes at that very moment, nobody is left to close the page, so that happens here.
+async function behind(m, from) {
+  if (!/^https:\/\/(tweakers\.net|www\.ebay\.(nl|be|de))\//.test(m.url)) return null;
+  const tab = await api.tabs.create({ url: m.url, active: false, ...(m.win ? { windowId: m.win } : {}) }), key = 'hid' + tab.id; await api.storage.session.set({ [key]: Date.now() });
+  const tidy = async () => { const l = from.documentId ? await api.runtime.getContexts?.({ documentIds: [from.documentId] }).catch(() => null) : null; if (!l || l.length) return true; await api.tabs.remove(tab.id).catch(() => {}); api.storage.session.remove(key); return false; };
+  if (await tidy()) setTimeout(tidy, 3000); return tab.id;
+}
+api.runtime.onMessage.addListener((m, from, answer) => { if (from.id !== api.runtime.id) return; if (m?.type === 'behind' && !from.tab?.url?.startsWith('http')) { behind(m, from).then(answer, () => answer(null)); return true; } if (m?.type === 'news') { news().then(answer, () => answer('')); return true; } if (m?.type === 'glance') { glance(String(m.id), { quiet: true }).then(r => answer({ state: r?.state }), () => answer({ state: 'net' })); return true; } if (m?.type === 'look') { look(false).then(v => answer({ v }), () => answer({ fail: true })); return true; } });
 
 api.runtime.onInstalled.addListener(async d => {
   plan();

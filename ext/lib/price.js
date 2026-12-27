@@ -38,6 +38,6 @@ export function verdict({ ask, prices, fresh, state }) {
 export function shopVerdict({ ask, best, normal, n = 0 }) {
   const why = []; let kind = 'shop'; if (!(ask > 0)) return { kind, why: [['noprice']] };
   if (best > 0) { const p = Math.round((ask - best) / ask * 100); if (ask < best * .6) { kind = 'odd'; why.push(['odd', best]); } else if (ask <= best * 1.02) { kind = 'good'; why.push([ask < best * .98 ? 'under' : 'lowest', best]); } else { kind = ask <= best * 1.08 ? 'fair' : 'dear'; why.push(['above', best, p]); } }
-  if (normal > 0 && n > 1) why.push(normal < ask * .95 ? ['save', ask - normal, Math.round((1 - normal / ask) * 100)] : ['nosave']); if (!best) why.push(['nobest']); return { kind, why };
+  const least = best > 0 && kind !== 'odd' ? Math.min(ask, best) : ask; if (normal > 0 && n > 1) why.push(normal > least * 1.05 ? ['newer', normal] : normal < ask * .95 ? ['save', ask - normal, Math.round((1 - normal / ask) * 100)] : ['nosave']); if (!best) why.push(['nobest']); return { kind, why };
 }
 const round = c => { const e = c / 100, s = e < 50 ? 1 : e < 200 ? 5 : e < 1000 ? 10 : 25; return Math.max(1, Math.round(e / s) * s) * 100; };
