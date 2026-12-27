@@ -29,7 +29,7 @@ async function look(tell) {
 // ---- The price watch. There is only an alarm when there is something to watch.
 let going; const watching = () => going ??= round().catch(() => {}).finally(() => { going = null; });
 async function plan() { const need = (await getCfg()).watch && (await getWatches()).some(w => w.on && w.every), is = await api.alarms.get('watch'); if (need && !is) await api.alarms.create('watch', { delayInMinutes: 2, periodInMinutes: 30 }); if (!need && is) await api.alarms.clear('watch'); badge(); }
-const blocks = x => { const c = clean(x); return JSON.stringify([c.ads, c.adSites]); };
+const blocks = x => { const c = clean(x); return JSON.stringify([c.ads, c.cookies, c.adSites]); };
 api.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.watches || c.cfg)) plan(); if (area === 'local' && c.cfg && blocks(c.cfg.newValue) !== blocks(c.cfg.oldValue)) ads(); });
 for (const e of ['onAdded', 'onRemoved']) api.permissions[e]?.addListener(() => ads());
 api.alarms.onAlarm.addListener(async a => { if (a.name === 'watch') return watching(); if (a.name === 'news' && (await getCfg()).news) look(true).catch(() => {}); });

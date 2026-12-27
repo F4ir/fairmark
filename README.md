@@ -47,6 +47,7 @@ A table, a bike, a winter coat or a box of Lego: what is it really worth second 
 **Light ad blocker**
 - Removes banners on the sites FairMark supports, and nowhere else. The ads of sellers stay.
 - On from the start. The shield next to Check turns it off and on, and in the settings you choose on which sites it works.
+- Holds back cookies too. The cookie question goes away without accepting anything, and companies that follow you are stopped. What a site needs to keep you signed in still works. You can turn this off, and Tweakers still asks you itself.
 
 **More second hand sites**
 - 2dehands, Used Products (shops all over the Netherlands, with warranty) and Leapp (refurbished, with warranty) can be switched on in the settings.
@@ -145,6 +146,7 @@ The browser tests use the Edge of your computer. For Chrome, set `BROWSER_EXE` t
 | `test/deep.mjs` | Does it read the ads behind the results, calmly and correctly? |
 | `test/ebay.mjs` | Does it read eBay, also the way it looks now? |
 | `test/ads.mjs` | Do the banners go and do the sellers stay? |
+| `test/cookies.mjs` | Does the cookie question go away, without accepting anything? |
 | `test/gate.mjs` | The cookie choice of Tweakers: does it ask you, and go on by itself after that? |
 | `test/firefox.mjs` | Does it all work in a real Firefox too? Set `FIREFOX_EXE` to your `firefox` |
 | `test/stress.mjs 1-250` | Does it stay right 250 times in a row, with something else every time? |

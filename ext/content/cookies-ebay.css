@@ -1,0 +1,2 @@
+/* Only when "Hold back cookies" is on. The question goes away without an answer, so nothing is accepted. */
+#gdpr-banner { display: none !important; }

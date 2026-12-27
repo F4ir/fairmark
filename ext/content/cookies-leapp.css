@@ -1,0 +1,2 @@
+/* Only when "Hold back cookies" is on. The question goes away without an answer, so nothing is accepted. It holds on to its own display, so that would not work here. */
+pandectes-cmp { visibility: hidden !important; pointer-events: none !important; clip-path: inset(50%) !important; }

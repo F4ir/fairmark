@@ -1,0 +1,4 @@
+/* Only when "Hold back cookies" is on. The question goes away without an answer, so nothing is accepted. "Privacyvoorkeuren" at the bottom of the page still opens. */
+div[id^="sp_message_container_"]:has(> iframe[id^="sp_message_iframe_"]:not([src*="privacy-manager"])) { display: none !important; }
+html.sp-message-open:not(:has(iframe[src*="privacy-manager"])) { width: auto !important; height: auto !important; }
+html.sp-message-open:not(:has(iframe[src*="privacy-manager"])) body { overflow: visible !important; position: static !important; }
