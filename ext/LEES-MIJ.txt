@@ -9,7 +9,7 @@ FAIRMARK INSTALLEREN (Edge, Chrome of Brave)
 GEBRUIKEN
 
 - Open een advertentie op Marktplaats, Tweakers of eBay en klik op het icoon.
-- Klik op "Open en lees" om ook op Tweakers en eBay te kijken.
+- FairMark kijkt dan zelf op Marktplaats, Tweakers en eBay. Dat kun je uitzetten bij Instellingen, "Alle sites vanzelf".
 - Klik op het belletje om een product in de gaten te houden. Je krijgt een melding als hij goedkoop genoeg is.
 - Klik op het tandwiel voor je postcode en de andere instellingen.
 

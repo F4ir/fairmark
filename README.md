@@ -31,7 +31,7 @@ FairMark looks once a day if there is a new version. Point at its folder once, a
 
 - It estimates. It compares asking prices, not what people really paid.
 - Marktplaats and 2dehands are searched directly: one page per click, without your cookies. The price watch does the same, at most twice a day per product and for ten products at most.
-- Tweakers and eBay do not want programs to search. There a normal tab opens, and FairMark reads the results while you look at them. The price watch does not look there.
+- Tweakers, the Pricewatch and eBay: after your click, FairMark opens one ordinary page per site in a tab behind yours, reads it and closes it again. These sites would rather not have programs that search, so it never does this on its own, and the price watch does not look there. You can turn it off under Settings, All sites by itself: then you open them yourself.
 - It does not get around checks, logins or blocks. If a site says no, it stops.
 - FairMark does not belong to any of these sites.
 

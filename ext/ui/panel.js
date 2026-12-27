@@ -1,6 +1,6 @@
 // The window of FairMark: reads the ad when you click, searches, and shows what it thinks of it.
 import { api, getCfg, applyTheme, isNl, NAMES, SITES, getSaved, setSaved, setCfg, LIMIT, link } from '../lib/shared.js';
-import { SEARCH, MORE, POLICE, DIRECT, direct, readTab, allowed, ask } from '../lib/sites.js';
+import { SEARCH, HOSTS, MORE, POLICE, DIRECT, direct, readTab, allowed, ask } from '../lib/sites.js';
 import { want, check, homeOf, freshOf, pageOf, PWPAGE, said } from '../lib/check.js';
 import { signals, pluses, questions } from '../lib/signals.js';
 import { toCents } from '../lib/price.js';
@@ -10,25 +10,59 @@ import { insides } from '../lib/model.js';
 import { words, eur } from './i18n.js';
 import { h, icon, logo, put } from './dom.js';
 
-let cfg, t, S = blank(), view = 'check', picked = new Set(), comparing = false, stop = new AbortController(), run = 0, toast, news = '', openD = new Set(), form = null, glancing = new Set(), fresh = 0;
+let cfg, t, S = blank(), view = 'check', picked = new Set(), comparing = false, stop = new AbortController(), run = 0, toast, news = '', openD = new Set(), form = null, glancing = new Set(), fresh = 0, place = 'near';
 const app = document.getElementById('app'), tabs = new Map(); // search tabs that FairMark opened: id -> { site, run, term }
 function blank() { return { step: 'idle', ad: null, w: null, term: '', lists: {}, st: {}, pw: null, own: null, tab: null, url: '', saved: false }; }
 const num = (v, d = 1) => Number.isInteger(v) ? String(v) : v.toFixed(d).replace('.', isNl(cfg) ? ',' : '.');
 
 // ---------- What is on the page?
 async function look(id) {
-  const me = ++run; stop.abort(); stop = new AbortController(); S = { ...blank(), step: 'busy', tab: id }; view = 'check'; draw();
+  const me = ++run; stop.abort(); stop = new AbortController(); S = { ...blank(), step: 'busy', tab: id }; view = 'check'; place = 'near'; draw();
   const r = await readTab(id); if (me !== run) return;
   if (r.type !== 'ad' && r.type !== 'shop') { S = { ...blank(), step: r.type, tab: id, site: r.site }; return draw(); }
   S.ad = r; S.url = r.url; S.w = want(r); S.term = S.w.term || r.title.slice(0, 60); S.step = 'ready'; S.saved = (await getSaved()).some(x => x.key === keyOf(r)); if (me !== run) return;
   draw(); if (cfg.auto) search();
 }
 const keyOf = a => a.id ? `${a.site}:${a.id}` : a.url;
-function begin(term) { ++run; stop.abort(); stop = new AbortController(); const s = blank(); S = { ...s, step: 'ready', term, w: want(null, term) }; search(); }
-function again(term) { term = term.trim().slice(0, 120); if (!term) return; if (S.step !== 'ready') return begin(term); ++run; stop.abort(); stop = new AbortController(); const known = S.ad && term === want(S.ad).term; S = { ...S, term, w: want(S.ad, known ? undefined : term), lists: {}, st: {}, pw: null }; search(); }
+function begin(term) { ++run; place = 'near'; stop.abort(); stop = new AbortController(); const s = blank(); S = { ...s, step: 'ready', term, w: want(null, term) }; search(); }
+function again(term) { term = term.trim().slice(0, 120); if (!term) return; if (S.step !== 'ready') return begin(term); ++run; stop.abort(); stop = new AbortController(); const known = S.ad && term === want(S.ad).term; S = { ...S, term, w: want(S.ad, known ? undefined : term), lists: {}, st: {}, pw: null }; place = 'near'; search(); }
 
 // ---------- Searching
-async function search() { for (const s of DIRECT) if (cfg.sites[s]) one(s); draw(); }
+async function search() { for (const s of DIRECT) if (cfg.sites[s]) one(s); if (cfg.all) quietAll(); draw(); }
+// The other sites look along after the same click: one ordinary page per site, in a tab behind yours that closes itself. Two pages of the same site go one after the other.
+// Does a site want something from you first (cookies, a check)? Then FairMark stops there, and you open it yourself.
+const hid = new Set(), got = new Map(), shut = new Set(), KEEP = 10 * 60e3;
+function quietAll() { quiet('ebay'); (async () => { const me = run; await quiet('tweakers'); if (me === run) await quiet('pricewatch'); })(); }
+async function quiet(site) {
+  const me = run, sig = stop.signal; if (!cfg.sites[site] || S.st[site]) return; S.st[site] = 'busy'; draw(); if (!await allowed(site)) { if (me === run) { S.st[site] = 'needs'; draw(); } return; }
+  // The Pricewatch can take two pages: the list, and then the page with the last price.
+  for (let i = 0; i < (site === 'pricewatch' ? 2 : 1); i++) {
+    const page = site === 'pricewatch' ? pwPage() : ''; if (i && !page) break; if (shut.has(HOSTS[site])) { S.st[site] = 'tabwall'; break; }
+    const url = page || SEARCH[site](S.term), old = got.get(url), r = old && Date.now() - old.at < KEEP ? old.r : await behind(url, sig); if (me !== run) return;
+    if (take(site, r)) { if (got.size > 40) got.clear(); got.set(url, { at: old?.r === r ? old.at : Date.now(), r }); } else if (S.st[site] === 'busy') { if (r.type === 'wall') shut.add(HOSTS[site]); S.st[site] = r.type === 'wall' ? 'tabwall' : 'net'; } if (S.st[site] !== 'ok') break;
+  } draw();
+}
+async function unhide(id) { hid.delete(id); await api.tabs.remove(id).catch(() => {}); api.storage.session.remove('hid' + id); }
+async function behind(url, sig) {
+  const tab = await api.tabs.create({ url, active: false, ...(WIN ? { windowId: WIN } : {}) }).catch(() => null); if (!tab) return { type: 'none' }; hid.add(tab.id); api.storage.session.set({ ['hid' + tab.id]: Date.now() }); const t0 = Date.now(); let r = { type: 'none' }, odd = 0, none = 0;
+  try {
+    while (Date.now() - t0 < 25000 && !sig.aborted) {
+      await later(400); const x = await api.tabs.get(tab.id).catch(() => null); if (!x) return { type: 'none' }; if (x.status === 'loading' && Date.now() - t0 < 4000) continue;
+      r = await readTab(tab.id); if (r.type === 'wall' || r.type === 'shop' || (r.type === 'list' || r.type === 'new') && r.items.length) return r;
+      if (r.type === 'list' || r.type === 'new') { if (++none > 3) return r; } else if (r.type === 'closed' && ++odd > 2) return { type: 'wall' };
+    } return r;
+  } finally { await unhide(tab.id); }
+}
+addEventListener('pagehide', () => { for (const id of hid) api.tabs.remove(id); });
+// Was a window closed in the middle of a search? Then its pages are tidied up the next time.
+async function sweep() { const all = await api.storage.session.get(null).catch(() => ({})); for (const k in all) if (/^hid\d+$/.test(k) && Date.now() - all[k] > 60e3) { api.storage.session.remove(k); api.tabs.remove(+k.slice(3)).catch(() => {}); } }
+// Puts what a page of a site says in the right place. True: there was something to read.
+function take(site, r) {
+  if (r.type === 'shop' && r.site === 'tweakers' && site === 'pricewatch') S.pw = merge(S.pw, [{ title: r.title, url: r.url, cents: r.price.cents, last: r.last, spec: r.spec, seen: true }], 'url');
+  else if (r.type === 'new' && site === 'pricewatch') S.pw = merge(S.pw, r.items.filter(y => !S.pw?.some(z => z.seen && z.url === y.url)), 'url');
+  else if (r.type === 'list' && site === r.site) S.lists[site] = merge(S.lists[site], r.items, 'id'); else return false;
+  S.st[site] = 'ok'; return true;
+}
 async function one(site) {
   const me = run; if (!await allowed(site)) { S.st[site] = 'needs'; return draw(); }
   S.st[site] = 'busy'; draw();
@@ -36,11 +70,22 @@ async function one(site) {
 }
 // Tweakers and eBay: a normal tab, in front. It is read when it is ready and you are looking at it.
 async function openTab(site, front = true) {
-  const me = run, old = [...tabs].find(([, x]) => x.site === site && x.run === me)?.[0]; if (old && S.st[site] !== 'ok' && await api.tabs.update(old, { active: true }).catch(() => null)) return; if (!await allowed(site) && !await ask(site)) { S.st[site] = 'needs'; return draw(); }
-  const page = site === 'pricewatch' ? pwPage() : '', url = page || SEARCH[site](S.term);
-  // The list is still open in its tab? Then the page of the product opens there, and not in yet another tab.
-  const list = page && old && await api.tabs.get(old).catch(() => null), tab = list && /^https:\/\/tweakers\.net\/pricewatch\//.test(list.url ?? '') ? await api.tabs.update(old, { url, active: front }).catch(() => null) : await api.tabs.create({ url, active: front }).catch(() => null); if (!tab || me !== run) return; tabs.set(tab.id, { site, run: me }); S.st[site] = 'open'; draw();
+  const me = run, old = [...tabs].find(([, x]) => x.site === site && x.run === me)?.[0]; if (old && S.st[site] !== 'ok' && await show(old)) return void readSearch(old); if (!await allowed(site) && !await ask(site)) { S.st[site] = 'needs'; return draw(); }
+  // The list of the Pricewatch is still open in its tab? Then the page of the product opens there, and not in yet another tab.
+  const page = site === 'pricewatch' ? pwPage() : '', r = await goTo(page || SEARCH[site](S.term), front, page && old); if (!r || me !== run) return;
+  tabs.set(r.id, { site, run: me }); if (S.st[site] !== 'ok' || page) S.st[site] = 'open'; draw(); if (r.known) readSearch(r.id);
 }
+// Every link goes through here. Is that exact page open already? Then you go to that tab, and no new one is opened.
+const went = new Map(), bare = u => { const x = String(u ?? '').replace(/#.*$/, '').replace(/\/$/, '').replace(/\+/g, ' '); try { return decodeURIComponent(x); } catch { return x; } }; let going = Promise.resolve();
+async function show(id) { const x = await api.tabs.update(id, { active: true }).catch(() => null); if (x) await api.windows.update(x.windowId, { focused: true }).catch(() => {}); return x; }
+const goTo = (...a) => { const p = going.then(() => goNow(...a)); going = p.catch(() => {}); return p; };
+async function goNow(url, front = true, reuse = 0) {
+  const all = (await api.tabs.query({}).catch(() => [])).filter(x => !hid.has(x.id)), u = bare(url), at = x => bare(x.pendingUrl || x.url), same = all.find(x => at(x) === u) ?? all.find(x => { const w = went.get(x.id); return w?.url === u && (!at(x) || at(x) === w.at); });
+  if (same) { if (front) await show(same.id); return { id: same.id, known: true }; }
+  const list = reuse && all.find(x => x.id === reuse && /^https:\/\/tweakers\.net\/pricewatch\//.test(x.url ?? '')), tab = list ? await api.tabs.update(reuse, { url, active: front }).catch(() => null) : await api.tabs.create({ url, active: front }).catch(() => null); if (!tab) return null; went.set(tab.id, { url: u, at: '' }); return { id: tab.id };
+}
+// Marktplaats is searched from here, so its button simply opens the page itself.
+async function openSite(site) { const st = S.st[site]; if (!DIRECT.includes(site)) return openTab(site); if (st === 'wall') return fallback(site); if (st === 'ok' || st === 'busy') return void await goTo(SEARCH[site](S.term)); if (st === 'needs' && !await ask(site)) return; one(site); }
 // The Pricewatch: first the product that the ad itself points to, or else the list. No new price in the list? Then the page with the last price.
 function pwPage() { if (S.pw) return freshOf(S.pw, S.w) ? '' : pageOf(S.pw, S.w); const u = S.ad?.productUrl ?? ''; return PWPAGE.test(u) && S.term === want(S.ad).term ? u : ''; }
 const todo = () => SITES.filter(s => cfg.sites[s] && !DIRECT.includes(s) && !S.st[s]);
@@ -52,19 +97,21 @@ async function readSearch(id) {
   try {
     for (let i = 0; i < 4; i++) {
       await later(i ? 900 : 350); const tab = await api.tabs.get(id).catch(() => null); if (!tab || x.run !== run || !tabs.has(id)) return; if (!tab.active || tab.status === 'loading') return;
-      const r = await readTab(id); if (x.run !== run || !tabs.has(id)) return;
-      if (r.type === 'shop' && r.site === 'tweakers' && x.site === 'pricewatch') { S.pw = merge(S.pw, [{ title: r.title, url: r.url, cents: r.price.cents, last: r.last, spec: r.spec, seen: true }], 'url'); S.st.pricewatch = 'ok'; draw(); return; }
+      const r = await readTab(id); if (x.run !== run || !tabs.has(id)) return; if (went.has(id) && tab.url && (r.type === 'list' || r.type === 'new' || r.type === 'shop')) went.get(id).at = bare(tab.url);
+      if (take(x.site, r)) {
+        // You let the site in? Then the rest of it can look along again.
+        if (shut.delete(HOSTS[x.site]) && cfg.all) for (const s of ['tweakers', 'pricewatch']) if (s !== x.site && HOSTS[s] === HOSTS[x.site] && S.st[s] === 'tabwall') { delete S.st[s]; quiet(s); }
+        draw(); if (r.type === 'shop' || r.items.length) return; continue;
+      }
       if (r.type === 'ad' || r.type === 'shop') return void tabs.delete(id);
-      if (r.type === 'new' && x.site === 'pricewatch') { S.pw = merge(S.pw, r.items.filter(y => !S.pw?.some(z => z.seen && z.url === y.url)), 'url'); S.st.pricewatch = 'ok'; draw(); if (r.items.length) return; continue; }
-      if (r.type === 'list' && x.site === (r.site === 'tweakers' ? 'tweakers' : r.site)) { S.lists[x.site] = merge(S.lists[x.site], r.items, 'id'); S.st[x.site] = 'ok'; draw(); if (r.items.length) return; continue; }
       if (S.st[x.site] !== 'ok') { S.st[x.site] = r.type === 'wall' ? 'tabwall' : 'open'; draw(); }
     }
   } finally { x.busy = false; }
 }
 const merge = (a, b, k) => { const m = new Map((a ?? []).map(x => [x[k], x])); for (const x of b) m.set(x[k], x); return [...m.values()].slice(0, 400); };
-api.tabs.onUpdated.addListener((id, d) => { if (tabs.has(id) && d.status === 'complete') readSearch(id); if (id === S.tab && (d.url || d.status === 'complete')) here(); });
+api.tabs.onUpdated.addListener((id, d, tab) => { const w = went.get(id); if (w && !w.at && d.status === 'complete') w.at = bare(tab?.url); if (tabs.has(id) && d.status === 'complete') readSearch(id); if (id === S.tab && (d.url || d.status === 'complete')) here(); });
 api.tabs.onActivated.addListener(({ tabId }) => { if (tabs.has(tabId)) readSearch(tabId); here(); });
-api.tabs.onRemoved.addListener(id => { const x = tabs.get(id); if (!x) return; tabs.delete(id); if (x.run === run && S.st[x.site] !== 'ok') { delete S.st[x.site]; draw(); } });
+api.tabs.onRemoved.addListener(id => { went.delete(id); const x = tabs.get(id); if (!x) return; tabs.delete(id); if (x.run === run && S.st[x.site] !== 'ok') { delete S.st[x.site]; draw(); } });
 
 // Are you looking at another ad now? Then only a button, never by itself.
 let elsewhere = null;
@@ -101,7 +148,7 @@ let last = '', timer = 0;
 function draw() { clearTimeout(timer); timer = setTimeout(() => paint().catch(e => console.error(e)), 0); }
 async function paint() {
   const y = scrollY, focus = document.activeElement, id = focus?.id, sel = id && focus.selectionStart != null ? [focus.value, focus.selectionStart, focus.selectionEnd] : null;
-  const eyes = await getWatches(); fresh = eyes.reduce((s, w) => s + w.fresh, 0); let body; if (view === 'saved') body = await savedView(); else if (view === 'watch') body = watchView(eyes); else body = S.step === 'ready' ? ready() : other(); const mine = ++paint.n; if (mine !== paint.n) return;
+  const mine = ++paint.n, eyes = await getWatches(); fresh = eyes.reduce((s, w) => s + w.fresh, 0); let body; if (view === 'saved') body = await savedView(); else if (view === 'watch') body = watchView(eyes); else body = S.step === 'ready' ? ready() : other(); if (mine !== paint.n) return;
   put(app, top(), h('.wrap', view === 'check' ? null : h('div', btn('', 'back', t.backCheck, home, { id: 'back' })), news ? h('.bar', icon('turn'), h('span', t.newV(news)), btn('.go', null, t.newB, () => api.tabs.create({ url: api.runtime.getURL('ui/options.html#app') }))) : null, ...body, made()));
   if (id) { const e = document.getElementById(id); if (e) { if (sel && e.type === 'text') { if (e.id !== 'w-term' && e.id !== 'w-price') e.value = sel[0]; e.focus(); e.setSelectionRange(sel[1], sel[2]); } else e.focus(); } } const now = view + (S.ad?.url ?? '') + run; if (last === now) scrollTo(0, y); else scrollTo(0, 0); last = now;
 }
@@ -124,58 +171,70 @@ const how = s => s?.pickup && s.send ? t.both : s?.pickup ? t.pickup : s?.send ?
 function ready() {
   const a = S.ad, items = Object.values(S.lists).flat(), f = freshNow(), r = check({ ad: a, w: S.w, lists: items, c: cfg, fresh: f && !f.soft && !f.old ? f.cents : null, home: homeOf(cfg) }), v = r.v, out = [];
   if (a && Object.keys(S.lists).length && S.saved && S.noted !== `${run}:${items.length}`) { S.noted = `${run}:${items.length}`; remember(r); }
-  if (elsewhere && elsewhere !== S.tab) out.push(h('.bar', icon('eye'), h('span', t.other), btn('.go', null, t.check, () => look(elsewhere)))); else if (S.away) out.push(h('.bar', icon('back'), h('span', a.title.slice(0, 48)), btn('', null, t.backAd, goAd)));
+  if (elsewhere && elsewhere !== S.tab) out.push(h('.bar', icon('eye'), h('span', t.other), btn('.go', null, t.check, () => look(elsewhere)))); else if (S.away) out.push(h('button.slim', { type: 'button', id: 'to-ad', title: a.title, onclick: goAd }, icon('back'), t.backAd));
   else if (elsewhere) out.push(h('.bar', icon('eye'), h('span', t.other), btn('.go', null, t.check, () => look(elsewhere))));
-  if (a) out.push(adCard(a, r)); const v1 = verdictCard(a, r, f); if (a || items.length) out.push(v1);
-  out.push(sourceCard(r)); if (items.length) out.push(resultCard(a, r)); if (a && a.type === 'ad') out.push(sellerCard(a, r), askCard(a, r.state));
-  out.push(h('.card', h('.hd', h('h2', t.elsewhere)), h('.more', MORE.map(([n, u]) => h('a.btn', { href: u(S.term), target: '_blank', rel: 'noopener noreferrer' }, n, icon('out')))))); return out;
+  // On top only the ad and what FairMark thinks of it. The rest is behind three tabs, one at a time.
+  out.push(a ? adCard(a, r) : h('section.card', h('.ttl', h('h1', S.term), watchBtn(r)))); if (a || items.length) out.push(verdictCard(a, r, f));
+  const sell = a?.type === 'ad', bad = sell && cfg.warn ? signals(a, r.v).list.length : 0, list = [['near', sell ? t.tabNear : t.tabAll, sell && r.total != null ? r.cheaper.length : r.keep.length], sell ? ['seller', t.seller, bad, 'w'] : null, ['find', t.tabFind]].filter(Boolean); if (!list.some(x => x[0] === place)) place = 'near';
+  const pick = k => { place = k; draw(); }, step = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const n = list[(list.findIndex(x => x[0] === place) + d + list.length) % list.length][0]; document.getElementById('tab-' + n).focus(); pick(n); };
+  out.push(h('.tabs', { role: 'tablist', onkeydown: step }, list.map(([k, name, n, cls]) => h('button', { type: 'button', role: 'tab', id: 'tab-' + k, tabIndex: k === place ? 0 : -1, 'aria-selected': String(k === place), onclick: () => pick(k) }, name, n ? h('span.n' + (cls ? '.' + cls : ''), String(n)) : null))));
+  if (place === 'near') out.push(resultCard(a, r)); else if (place === 'seller') out.push(sellerCard(a, r), askCard(a, r.state));
+  else out.push(findCard(), sourceCard(r), h('.card', h('.hd', h('h2', t.elsewhere)), h('.more', MORE.map(([n, u]) => h('a.btn', { href: u(S.term), target: '_blank', rel: 'noopener noreferrer' }, n, icon('out')))))); return out;
 }
+const watchBtn = r => btn('.sml', 'bell', t.follow, () => { const n = r.v.normal?.mid; form = { id: '', term: S.term + (S.w.cpu && !insides(S.term).cpu ? ' ' + S.w.cpu : ''), price: n && r.v.n > 2 ? Math.round(n * .85 / 100) * 100 : 0, deal: true, pct: 15, every: 24 }; view = 'watch'; draw(); }, { id: 'eye', title: t.watchIt });
 const pic = u => link(u) ? h('img', { src: link(u), alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: e => { e.target.closest('.ad')?.classList.add('noimg'); e.target.closest('.ad') ? e.target.remove() : e.target.replaceWith(h('.ph')); } }) : null;
 function adCard(a, r) {
   const p = a.price ?? {}, img = pic(a.image), st = r.state, d = r.dist, small = []; if (p.kind === 'ASK') small.push(t.bidding); if (a.bids?.high) small.push(t.bidHigh(a.bids.high)); if (r.add) small.push(t.inclShip(r.add));
-  const quote = st?.quote && st.from !== 'none' ? h('blockquote', { title: t.stateSays }, st.quote) : null;
-  return h('section.card', h(img ? '.ad' : '.ad.noimg', img, h('div', h('h1', a.title), h('.pr.num', h('span', money(p)), small.length ? h('small', small.join(' · ')) : null))),
-    h('.chips', h('span.chip', h('i.dotc.c-' + a.site), a.site === 'shop' ? a.host : NAMES[a.site]), a.type === 'ad' ? mark(st) : null, st?.battery ? chip(st.battery < 80 ? '.warn' : '', t.battery(st.battery)) : null, a.reserved ? chip('.warn', t.reservedB) : null, a.ended ? chip('.bad', t.endedB) : null, a.place || d != null ? chip('', [a.place, d != null ? t.km(d) : null, a.country].filter(Boolean).join(', '), 'pin') : null, how(a.shipping) ? chip('', how(a.shipping)) : null, S.w.cpu ? chip('', S.w.cpu) : null, S.w.ram ? chip('', t.kw.ramC(S.w.ram)) : null, S.w.disks === 0 ? chip('', t.disks0) : S.w.disks ? chip('', t.disksN(S.w.disks)) : S.w.storage ? chip('', S.w.storage >= 1000 ? `${num(S.w.storage / 1000)} TB` : `${S.w.storage} GB`) : null),
-    quote, st?.clash ? h('p.sm', { style: 'color:var(--warn);margin-top:7px' }, t.stateClash) : null, st?.level != null && st.level < cfg.minState ? h('p.sm.mut', t.below) : null, a.partial ? h('p.sm.mut', t.partial) : null,
-    a.type === 'ad' ? h('.foot', h('span'), btn(S.saved ? '.on' : '', 'mark', S.saved ? t.saved : t.save, () => toggleSave(r), { 'aria-pressed': String(S.saved) })) : null);
+  const size = S.w.disks === 0 ? t.disks0 : S.w.disks ? t.disksN(S.w.disks) : S.w.storage ? S.w.storage >= 1000 ? `${num(S.w.storage / 1000)} TB` : `${S.w.storage} GB` : null, where = [a.place, d != null ? t.km(d) : null, a.country].filter(Boolean).join(', '), low = a.type === 'ad' && (st?.level == null || st.level < 2);
+  const line = [a.site === 'shop' ? a.host : NAMES[a.site], a.type === 'ad' && !low ? t.states[st.level] : null, where, how(a.shipping)].filter(Boolean), inside = [S.w.cpu, S.w.ram ? t.kw.ramC(S.w.ram) : null, size].filter(Boolean), flags = [low ? mark(st) : null, a.reserved ? chip('.warn', t.reservedB) : null, a.ended ? chip('.bad', t.endedB) : null, st?.battery ? chip(st.battery < 80 ? '.warn' : '', t.battery(st.battery)) : null].filter(Boolean);
+  return h('section.card', h(img ? '.ad' : '.ad.noimg', img, h('div', h('h1', a.title), h('p.sub', h('i.dotc.c-' + a.site), line.join(' · ')), inside.length ? h('p.sub', inside.join(' · ')) : null)), flags.length ? h('.chips', flags) : null,
+    st?.clash ? h('p.sm', { style: 'color:var(--warn);margin-top:7px' }, t.stateClash) : null, st?.level != null && st.level < cfg.minState ? h('p.sm.mut', t.below) : null,
+    h('.buy', h('.pr.num', h('span', money(p)), small.length ? h('small', small.join(' · ')) : null), a.type === 'ad' ? [btn('.sml' + (S.saved ? '.on' : ''), 'mark', S.saved ? t.saved : t.save, () => toggleSave(r), { id: 'save', 'aria-pressed': String(S.saved) }), watchBtn(r)] : null));
 }
 function verdictCard(a, r, f) {
   const v = r.v, shop = a?.type === 'shop', kind = shop ? 'shop' : a ? v.kind : v.normal ? 'bid' : 'unknown', title = shop ? t.kinds.shop : !a ? v.normal ? eur(v.normal.mid) : t.kinds.unknown : v.weak && t.weak(v.kind) || t.kinds[v.kind], why = shop ? [] : a ? v.why.map(w => t.why[w[0]](w[1])) : v.normal ? [] : [t.why.nothing()];
   const busy = Object.values(S.st).includes('busy'); if (busy && !v.normal && a && v.kind !== 'broken') return h('section.card.vd', h('.bar', h('.spin'), h('span', t.busy)));
+  const sg = a?.type === 'ad' && cfg.warn ? signals(a, v) : null, alarm = sg?.level === 2 ? h('button.alarm', { type: 'button', id: 'alarm', onclick: () => { place = 'seller'; draw(); } }, icon('warn'), h('span', t.lookOut(sg.list.length)), icon('next')) : null;
   const soft = f?.soft, own = h('button', { type: 'button', title: f?.old ? t.lastH : t.freshAsk, onclick: askFresh }, h('small', t.fresh + (f ? `, ${f.from}` : '')), h('b', f ? (soft ? '± ' : '') + eur(f.cents) : t.freshNo));
-  return h('section.card.vd.' + kind, { 'aria-live': 'polite' }, h('h2', title), why.length ? h('ul', why.map(x => h('li', x))) : null, a?.type === 'ad' || shop ? gauge(v, shop ? null : r.total, f && !soft && !f.old ? f.cents : null) : null,
-    h('.trio', h('div', h('small', `${t.normal}, ${t.normalH}`), h('b', v.normal ? eur(v.normal.mid) : t.freshNo), v.normal && v.normal.n > 2 && v.normal.low !== v.normal.high ? h('small', `${eur(v.normal.low)} tot ${eur(v.normal.high)}`.replace(' tot ', isNl(cfg) ? ' tot ' : ' to ')) : null), S.editFresh ? freshForm() : h('.edit', own, cfg.sites.pricewatch && (!f || soft) && (S.st.pricewatch !== 'ok' || pwPage()) ? btn('.pw', 'out', S.st.pricewatch === 'ok' ? t.pwLast : t.pwLook, () => openTab('pricewatch'), { id: 'pw' }) : null)),
+  return h('section.card.vd.' + kind, { 'aria-live': 'polite' }, h('h2', title), why.length ? h('ul', why.map((x, i) => h(i ? 'li.mut' : 'li', x))) : null, a?.type === 'ad' || shop ? gauge(v, shop ? null : r.total, f && !soft && !f.old ? f.cents : null) : null,
+    h('.trio', h('div', { title: t.basisH }, h('small', t.usual), h('b', v.normal ? eur(v.normal.mid) : t.freshNo), v.normal ? h('small', t.fromN(v.n)) : null), S.editFresh ? freshForm() : h('.edit', own, f?.old ? h('small', t.goneNew) : null, cfg.sites.pricewatch && (!f || soft) && S.st.pricewatch === 'busy' ? h('small.load', h('.spin'), t.reading) : cfg.sites.pricewatch && (!f || soft) && (S.st.pricewatch !== 'ok' || pwPage()) ? btn('.pw', 'out', S.st.pricewatch === 'ok' ? t.pwLast : t.pwLook, () => openTab('pricewatch'), { id: 'pw' }) : null)),
     v.offer && a && !['broken', 'good', 'odd'].includes(v.kind) && (a.price?.kind !== 'FIXED' || v.kind === 'dear') ? h('.chips', chip('.good', t.offer(v.offer), 'chat')) : null,
-    v.normal ? h('.foot', icon('info'), h('span', { title: t.basisH }, `${t.basis(v.n)}. ${v.mixed ? t.mixed : t.basisH}`)) : null);
+    v.normal && v.mixed ? h('p.basis', t.mixed) : null, alarm);
 }
 function askFresh() { S.editFresh = true; draw(); setTimeout(() => document.getElementById('fresh')?.focus(), 60); }
 function freshForm() { const i = h('input', { type: 'text', id: 'fresh', inputMode: 'decimal', placeholder: t.freshPh, 'aria-label': t.freshPh, value: S.own ? String(S.own / 100).replace('.', ',') : '' }), done = () => { if (!S.editFresh) return; const c = toCents(i.value); S.own = c > 0 ? c : null; S.editFresh = false; draw(); }; return h('form', { onsubmit: e => { e.preventDefault(); done(); } }, h('small', t.freshAsk), i, h('button.btn.go', { type: 'submit', style: 'margin-top:6px' }, icon('ok'))); }
+const findCard = () => h('section.card', h('.hd', h('h2', t.product)), finder(S.term, '', again), h('p.sm.mut', { style: 'margin-top:6px' }, t.termH));
 function sourceCard(r) {
   const rows = SITES.filter(s => cfg.sites[s]).map(s => {
     const st = S.st[s], l = S.lists[s], tab = !DIRECT.includes(s), n = l && [...r.keep, ...r.out].filter(x => x.site === s), fit = l && r.keep.filter(x => x.site === s).length, pw = s === 'pricewatch' && S.pw, best = pw && freshOf(pw, S.w), more = pw && !best && st === 'ok' && pwPage();
-    const go = tab ? () => openTab(s) : async () => { if (st === 'needs' && !await ask(s)) return; one(s); };
+    const go = () => openSite(s);
     const text = st === 'ok' ? pw ? best ? best.old ? t.foundLast(best.cents) : t.foundNew(best.cents) : pw.length ? t.foundNoNew : t.zero : n?.length ? t.found(fit, n.length) : t.zero : st === 'busy' ? t.reading : st === 'open' ? t.waits : st === 'tabwall' ? t.wallS : st === 'wall' ? t.wallS : st === 'net' ? t.net : null;
-    const again = st === 'wall' ? () => fallback(s) : go; return h('div', h('i.dotc.c-' + s), h('b', NAMES[s]), h('span.r', text), st === 'busy' ? h('.spin') : more ? btn('', 'out', t.pwPrice, go, { title: t.pwLast }) : btn(st === 'ok' ? '.bare' : '', st === 'ok' ? 'turn' : tab || st === 'wall' ? 'out' : null, st === 'ok' ? null : st === 'needs' ? t.needs : st === 'open' || st === 'tabwall' ? t.goThere : tab || st === 'wall' ? t.idle : t.search, again, { 'aria-label': `${NAMES[s]}: ${st === 'needs' ? t.needs : t.idle}`, title: NAMES[s] }));
+    return h('div', h('i.dotc.c-' + s), h('b', NAMES[s]), h('span.r', text), st === 'busy' ? h('.spin') : more ? btn('', 'out', t.pwPrice, go, { title: t.pwLast }) : btn(st === 'ok' ? '.bare' : '', tab || st === 'wall' || st === 'ok' ? 'out' : null, st === 'ok' ? t.open : st === 'net' ? t.retry : st === 'needs' ? t.needs : st === 'open' || st === 'tabwall' ? t.goThere : tab || st === 'wall' ? t.idle : t.search, go, { title: t.openOn(NAMES[s]) }));
   });
-  return h('section.card', h('.hd', h('h2', t.product)), finder(S.term, '', again), h('p.sm.mut', { style: 'margin-top:6px' }, t.termH), btn('', 'bell', t.watchIt, () => { const n = r.v.normal?.mid; form = { id: '', term: S.term + (S.w.cpu && !insides(S.term).cpu ? ' ' + S.w.cpu : ''), price: n && r.v.n > 2 ? Math.round(n * .85 / 100) * 100 : 0, deal: true, pct: 15, every: 24 }; view = 'watch'; draw(); }, { id: 'eye', style: 'margin-top:9px' }), h('.hd', { style: 'margin:14px 0 0' }, h('h2', t.where), todo().length > 1 ? btn('', 'out', t.openAll(todo().length), openAll, { id: 'all' }) : null), h('.src', rows), SITES.some(s => cfg.sites[s] && !DIRECT.includes(s)) ? h('p.sm.mut', { style: 'margin-top:6px' }, t.whereH) : null);
+  return h('section.card', h('.hd', h('h2', t.where), todo().length > 1 ? cfg.all ? btn('', 'look', t.watchAll, search, { id: 'all' }) : btn('', 'out', t.openAll(todo().length), openAll, { id: 'all' }) : null), h('.src', rows), SITES.some(s => cfg.sites[s] && !DIRECT.includes(s)) ? h('p.sm.mut', { style: 'margin-top:6px' }, cfg.all ? t.whereAll : t.whereH) : null);
 }
 // Marktplaats wants something first (a check, for example): then that one goes through a tab too.
-async function fallback(site) { const me = run, tab = await api.tabs.create({ url: SEARCH[site](S.term), active: true }).catch(() => null); if (!tab || me !== run) return; tabs.set(tab.id, { site, run: me }); S.st[site] = 'open'; draw(); }
+async function fallback(site) { const me = run, r = await goTo(SEARCH[site](S.term)); if (!r || me !== run) return; tabs.set(r.id, { site, run: me }); S.st[site] = 'open'; draw(); if (r.known) readSearch(r.id); }
 function item(x, total, why) {
-  const bits = [x.place, x.dist != null ? t.km(x.dist) : null, x.country ? `${t.from} ${x.country}` : null, x.state.level != null ? t.states[x.state.level] : null, x.disks === 0 ? t.disks0 : x.disks ? t.disksN(x.disks) : null, x.seller?.percent != null ? `${num(x.seller.percent)}%` : x.stars != null ? `★ ${num(x.stars)}` : null].filter(Boolean), note = x.match.why && t.mw[x.match.why[0]] ? t.mw[x.match.why[0]](x.match.why[1]) : null, kit = x.kit && (why === 'kit' || x.kit[2] === 'more') && !x.kit[0].startsWith('disksYes') ? t.kw[x.kit[0]](x.kit[1]) : null;
-  return h('a.it', { href: x.url, target: '_blank', rel: 'noopener noreferrer', title: x.title }, pic(x.image) ?? h('.ph'), h('div', h('h3', x.title), h('p', h('i.dotc.c-' + x.site), [NAMES[x.site], ...bits].join(' · ')), why && note || kit ? h('p', [why ? note : null, kit].filter(Boolean).join(', ')) : null), h('.p', h('b', x.cents != null ? eur(x.cents) : money(x.price)), x.add ? h('small', t.shipPlus(x.add)) : x.shipping?.cost === 0 ? h('small', t.shipIn) : null, total != null && x.total != null && x.total < total * .985 ? h('em', t.saves(Math.round(total - x.total))) : null, x.total != null && x.no.length === 0 && mid && x.total < mid * .5 ? h('small.odd-t', t.kinds.odd) : null));
+  const bits = [x.place, x.dist != null ? t.km(x.dist) : null, x.country ? `${t.from} ${x.country}` : null, x.state.level != null ? t.states[x.state.level] : null, x.disks === 0 ? t.disks0 : x.disks ? t.disksN(x.disks) : null].filter(Boolean), rate = x.seller?.percent != null ? `${num(x.seller.percent)}%` : x.stars != null ? `★ ${num(x.stars)}` : '', note = x.match.why && t.mw[x.match.why[0]] ? t.mw[x.match.why[0]](x.match.why[1]) : null, kit = x.kit && (why === 'kit' || x.kit[2] === 'more') && !x.kit[0].startsWith('disksYes') ? t.kw[x.kit[0]](x.kit[1]) : null;
+  return h('a.it', { href: x.url, target: '_blank', rel: 'noopener noreferrer', title: [x.title, rate].filter(Boolean).join('\n') }, pic(x.image) ?? h('.ph'), h('div', h('h3', x.title), h('p', h('i.dotc.c-' + x.site), [NAMES[x.site], ...bits].join(' · ')), why && note || kit ? h('p', [why ? note : null, kit].filter(Boolean).join(', ')) : null), h('.p', h('b', x.cents != null ? eur(x.cents) : money(x.price)), x.add ? h('small', t.shipPlus(x.add)) : x.shipping?.cost === 0 ? h('small', t.shipIn) : null, total != null && x.total != null && x.total < total * .985 ? h('em', t.saves(Math.round(total - x.total))) : null, x.total != null && x.no.length === 0 && mid && x.total < mid * .5 ? h('small.odd-t', t.kinds.odd) : null));
 }
 function fold(id, title, kids, big) { return h('details', { open: openD.has(id), ontoggle: e => { e.target.open ? openD.add(id) : openD.delete(id); } }, h('summary', icon('down'), title), kids); }
 let mid = 0;
+// The sites on one line: how many fit there, or a click to look there too. Going to a site is always one click.
+function sitePills(r) {
+  const l = SITES.filter(s => cfg.sites[s] && s !== 'pricewatch'), asks = l.some(s => ['tabwall', 'wall'].includes(S.st[s])), wait = l.some(s => !DIRECT.includes(s) && !['ok', 'busy'].includes(S.st[s]));
+  return [h('.pills', l.map(s => { const st = S.st[s], n = r.keep.filter(x => x.site === s).length; return h('button.pill' + (st === 'ok' ? '.done' : ''), { type: 'button', id: 'go-' + s, title: t.openOn(NAMES[s]), onclick: () => openSite(s) }, h('i.dotc.c-' + s), NAMES[s], st === 'ok' ? h('b', String(n)) : st === 'busy' ? h('.spin') : icon(['net', 'wall', 'tabwall', 'needs'].includes(st) ? 'warn' : 'out')); })), asks ? h('p.sm.mut', t.pillW) : wait ? h('p.sm.mut', t.pillH) : null];
+}
 function resultCard(a, r) {
-  mid = r.v.n > 2 ? r.v.normal.mid : 0; const sell = a?.type === 'ad' && r.total != null, cheap = sell ? r.cheaper : [], rest = r.keep.filter(x => !cheap.includes(x)), kids = [], MAX = 60; if (sell) kids.push(h('.hd', h('h2', cheap.length ? t.cheaper(cheap.length) : t.noCheaper)), ...cheap.slice(0, MAX).map(x => item(x, r.total)));
+  mid = r.v.n > 2 ? r.v.normal.mid : 0; const sell = a?.type === 'ad' && r.total != null, cheap = sell ? r.cheaper : [], rest = r.keep.filter(x => !cheap.includes(x)), kids = [sitePills(r)], MAX = 60; if (!Object.keys(S.lists).length) { kids.push(h('p.mut.none', Object.values(S.st).includes('busy') ? t.busy : t.pillH)); return h('section.card', kids); } if (sell) kids.push(h('.hd', h('h2', cheap.length ? t.cheaper(cheap.length) : t.noCheaper)), ...cheap.slice(0, MAX).map(x => item(x, r.total)));
   if (rest.length) sell ? kids.push(fold('rest', t.others(rest.length), rest.slice(0, MAX).map(x => item(x, r.total)))) : kids.push(h('.hd', h('h2', t.results(rest.length))), ...rest.slice(0, MAX).map(x => item(x))); else if (!sell) kids.push(h('.hd', h('h2', t.results(0))));
   if (r.out.length) { const by = new Map(); for (const x of r.out) { const k = x.no[0]; by.set(k, [...(by.get(k) ?? []), x]); } kids.push(fold('out', t.hidden(r.out.length), [...by].sort((x, y) => (x[0] === 'model') - (y[0] === 'model')).map(([k, l]) => [h('p.why', `${t.no[k]} (${l.length})`), ...l.slice(0, 30).map(x => item(x, null, k))]))); } return h('section.card', kids);
 }
 function sellerCard(a, r) {
   const s = a.seller ?? {}, sg = signals(a, r.v), good = pluses(a), warn = cfg.warn ? sg.list : [], lines = []; const rate = s.percent != null ? t.percent(s.percent, s.reviews) : s.reviews === 0 ? t.noRev : s.rating != null && s.reviews ? t.stars(s.rating, s.reviews) : t.unknownRev, y = s.years ?? (s.since ? Math.floor((Date.now() - s.since) / 3.156e10) : null);
   lines.push(rate, y != null ? t.years(y) : null, s.ads ? t.ads(s.ads) : null, s.sold ? t.sold(s.sold) : null, s.business ? t.business : null); const seen = good.filter(g => !['reviews', 'percent', 'years', 'business'].includes(g[0]));
-  return h('section.card', h('.hd', icon('user'), h('h2', t.seller)), h('p', lines.filter(Boolean).join(' · ')),
+  const st = r.state, quote = st?.quote && st.from !== 'none' ? h('blockquote', { title: t.stateSays }, st.quote) : null; return h('section.card', h('.hd', icon('user'), h('h2', t.seller)), h('p', lines.filter(Boolean).join(' · ')), quote, a.partial ? h('p.sm.mut', { style: 'margin-top:7px' }, t.partial) : null,
     cfg.warn ? warn.length ? [h('.hd', { style: 'margin:13px 0 7px' }, h('h2', sg.level === 2 ? t.watch2 : t.watch)), h('ul.pts', warn.map(x => h('li', h(x.weight > 1 ? 'span.b' : 'span.w', icon('warn')), h('span', t.sig[x.code](x.arg)))))] : h('ul.pts', { style: 'margin-top:9px' }, h('li', h('span.g', icon('ok')), h('span', t.calm))) : null,
     seen.length ? h('ul.pts', { style: 'margin-top:8px' }, seen.map(g => h('li', h('span.g', icon('ok')), h('span', t.plus[g[0]](...g.slice(1)))))) : null,
     cfg.warn && warn.length ? h('p.sm.mut', { style: 'margin-top:9px' }, t.watchH, ' ', a.site !== 'ebay' ? h('a', { href: POLICE, target: '_blank', rel: 'noopener noreferrer' }, t.police) : null) : null);
@@ -234,14 +293,15 @@ function watchRow(w) {
 const WIN = +new URLSearchParams(location.search).get('win') || 0;
 async function settings() { cfg = await getCfg(); t = words(isNl(cfg)); applyTheme(cfg); document.documentElement.lang = isNl(cfg) ? 'nl' : 'en'; }
 async function start() {
-  await settings(); await load(); news = await api.runtime.sendMessage({ type: 'news' }).catch(() => '') || ''; draw();
+  await settings(); sweep(); await load(); news = await api.runtime.sendMessage({ type: 'news' }).catch(() => '') || ''; draw();
   const { go } = await api.storage.session.get('go').catch(() => ({})); if (go && Date.now() - go.at < 15000 && (!WIN || go.win === WIN)) { api.storage.session.remove('go'); return look(go.tab); } const tab = await front(); if (tab && isAd(tab.url)) look(tab.id); else { await here(); draw(); }
 }
 api.storage.onChanged.addListener(async (c, area) => {
   if (area === 'session' && c.go?.newValue) { const g = c.go.newValue; const w = WIN || (await api.windows.getCurrent().catch(() => null))?.id; if (g.win === w) { api.storage.session.remove('go'); look(g.tab); } }
-  if (area === 'local' && c.cfg) { const old = cfg; await settings(); if (S.step === 'ready' && S.w && DIRECT.some(s => cfg.sites[s] && !old.sites[s])) search(); draw(); }
+  if (area === 'local' && c.cfg) { const old = cfg; await settings(); if (S.step === 'ready' && S.w && (SITES.some(s => cfg.sites[s] && !old.sites[s] && (cfg.all || DIRECT.includes(s))) || cfg.all && !old.all)) search(); draw(); }
   if (area === 'local' && c.watches) draw();
   if (area === 'local' && c.saved) { const s = S, k = s.ad && keyOf(s.ad); if (k) s.saved = (await getSaved()).some(x => x.key === k); if (view === 'saved') draw(); }
 });
+app.addEventListener('click', e => { const a = e.target.closest?.('a[target=_blank]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); goTo(a.href); });
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => cfg && applyTheme(cfg));
 start();

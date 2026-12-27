@@ -11,7 +11,7 @@ FairMark has no server and no account. Nobody gets to see what you look at, sear
 | To | What | When |
 | --- | --- | --- |
 | Marktplaats, 2dehands | The product you search for, without your cookies | When you click, and for the price watch if you use it |
-| Tweakers, eBay | The product you search for, in a normal tab | When you click |
+| Tweakers, eBay | The product you search for, in a normal tab with your own cookies, just as if you opened it | When you click |
 | GitHub | A question for the newest version | Once a day, can be turned off |
 
 Pictures next to the results come from the site of the ad.
