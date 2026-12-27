@@ -4,7 +4,7 @@
 
 <h1 align="center">FairMark</h1>
 
-<p align="center">Is that second hand price fair? For Edge, Chrome, Brave and Firefox.<br>One click tells you if it is a good deal, where it is cheaper and what to look out for.</p>
+<p align="center">Is that second hand price fair? For Edge, Chrome, Brave and Firefox.<br><b>Made for the Netherlands and Belgium.</b><br>One click tells you if it is a good deal, where it is cheaper and what to look out for.</p>
 
 <p align="center">
   <a href="../../releases/latest"><b>Download</b></a> ·
@@ -16,6 +16,8 @@
 ---
 
 A table, a bike, a winter coat or a box of Lego: what is it really worth second hand? FairMark compares an ad with what others ask for the same thing, and says in plain words what it found. There is no account, and what you look at stays in your browser.
+
+FairMark is meant for people in the Netherlands and Belgium. It searches Dutch and Belgian sites, works with Dutch and Belgian postcodes, and speaks Dutch and English.
 
 <p align="center"><img src="docs/screenshots/check.png" width="372" alt="FairMark next to an ad for a chair: too expensive, and five cheaper ones"></p>
 
