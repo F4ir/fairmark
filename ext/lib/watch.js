@@ -1,7 +1,7 @@
 // The price watch: products you put in yourself. FairMark looks now and then and tells you when one is cheap enough.
 // It only looks on sites that give their results in one page (Marktplaats, and 2dehands if you turned that on): one page per product, at most twice a day.
 import { api, getCfg, isNl, link, locked } from './shared.js';
-import { DIRECT, direct, allowed } from './sites.js';
+import { WATCHED, direct, allowed } from './sites.js';
 import { want, check, homeOf } from './check.js';
 import { load } from './places.js';
 
@@ -31,7 +31,7 @@ export function judge(w, items, c, home) {
 // Looks once. quiet: you are looking at it yourself, so no message is needed.
 export async function look(id, { quiet = false } = {}) {
   const w = (await getWatches()).find(x => x.id === id); if (!w) return null; const c = await getCfg(); await load(); const items = []; let state = '', some = false;
-  for (const s of DIRECT) if (c.sites[s] && await allowed(s)) { some = true; try { items.push(...await direct(s, w.term)); state = 'ok'; } catch (e) { state ||= e.message === 'wall' ? 'wall' : 'net'; } } if (!some) state = 'net';
+  for (const s of WATCHED) if (c.sites[s] && await allowed(s)) { some = true; try { items.push(...await direct(s, w.term)); state = 'ok'; } catch (e) { state ||= e.message === 'wall' ? 'wall' : 'net'; } } if (!some) state = 'net';
   const now = Date.now(); if (state !== 'ok') { await setWatches(l => l.map(x => x.id === id ? { ...x, last: now, state } : x)); return { state, news: [] }; }
   const r = judge(w, items, c, homeOf(c)); let news = [];
   await setWatches(l => l.map(x => { if (x.id !== id || x.term !== w.term) return x; news = r.news; const seen = { ...x.seen }; for (const f of r.news) { delete seen[f.key]; seen[f.key] = f.total; } return { ...x, last: now, state, low: r.low, normal: r.normal, n: r.n, finds: r.finds, seen, fresh: quiet ? 0 : x.fresh + r.news.length, hist: r.low ? [...x.hist, [now, r.low]] : x.hist }; }));

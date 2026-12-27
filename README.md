@@ -4,7 +4,7 @@
 
 <p align="center"><img src="docs/check.png" width="300" alt="FairMark judging an ad"> <img src="docs/watch.png" width="300" alt="The price watch"></p>
 
-FairMark is an extension for Edge, Chrome, Brave and Firefox. Open an ad on Marktplaats, 2dehands, Tweakers or eBay, click the icon, and a window next to the page tells you:
+FairMark is an extension for Edge, Chrome, Brave and Firefox. Open an ad on Marktplaats, 2dehands, Tweakers or eBay, or a product in almost any web shop, and click the icon. A window next to the page tells you:
 
 - **Is the price right?** Good deal, normal or too expensive, and why.
 - **Where is it cheaper?** The same model on the other sites, with distance and shipping.
@@ -12,6 +12,20 @@ FairMark is an extension for Edge, Chrome, Brave and Firefox. Open an ad on Mark
 - **What should you watch out for?** Far too cheap, a brand new seller, pay first, contact outside the site.
 
 It knows the difference between a DS214, a DS214+ and a DS214play, and leaves out loose parts, broken ones, empty boxes, copies and "wanted" ads. You can always change the product yourself.
+
+Looking at another page? Click **Check** at the top of the window. In web shops your browser asks once if FairMark may read pages there. It only does that when you click.
+
+## In a web shop
+
+FairMark finds the product and its price on the page and tells you if it is cheaper new somewhere else, and what second hand saves. If it does not see one clear product it says so, instead of guessing.
+
+## More second hand sites
+
+2dehands, Used Products (shops all over the Netherlands, with warranty) and Leapp (refurbished Apple, with warranty) are off until you turn them on in the settings. Vinted, Back Market and Refurbed do not allow programs to read them, so for those there is only a link.
+
+## History
+
+What you checked is in the settings, with a link to the page. It stays in your browser, and you can turn it off or clear it.
 
 ## Price watch
 
@@ -30,7 +44,7 @@ FairMark looks once a day if there is a new version. Point at its folder once, a
 ## Good to know
 
 - It estimates. It compares asking prices, not what people really paid.
-- Marktplaats and 2dehands are searched directly: one page per click, without your cookies. The price watch does the same, at most twice a day per product and for ten products at most.
+- Marktplaats, 2dehands, Used Products and Leapp are searched directly: one page per click, without your cookies. The price watch does the same on Marktplaats and 2dehands, at most twice a day per product and for ten products at most.
 - Tweakers, the Pricewatch and eBay: after your click, FairMark opens one ordinary page per site in a tab behind yours, reads it and closes it again. These sites would rather not have programs that search, so it never does this on its own, and the price watch does not look there. You can turn it off under Settings, All sites by itself: then you open them yourself.
 - It does not get around checks, logins or blocks. If a site says no, it stops.
 - FairMark does not belong to any of these sites.
@@ -49,6 +63,7 @@ node test/unit.mjs
 node test/fuzz.mjs
 node test/settings.mjs
 node test/panel.mjs
+node test/shops.mjs
 ```
 
 The browser tests use the Edge or Chrome of your computer, on made up pages.

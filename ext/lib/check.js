@@ -1,6 +1,7 @@
 // Puts everything together: the ad, the results of the sites and your settings.
 import { read, insides, textDisks, match, part, differs, several, wanted, plain, strange, ownPart, sameKind, COPY } from './model.js';
 import { judgeState } from './state.js';
+import { SHOPS } from './shared.js';
 import { verdict, fake } from './price.js';
 import { placeOf, postcode, km } from './places.js';
 
@@ -64,6 +65,8 @@ export function check({ ad, w, lists, c, fresh, home }) {
   const st = ad ? judgeState(ad) : null, tight = use.filter(x => !x.kit); let mixed = false; if (tight.length >= 3 || c.sameKit && tight.length) use = tight; else if (use.length > tight.length) mixed = true;
   // New next to new, and used next to used, as soon as there are enough of them.
   const alike = use.filter(x => st?.level === 4 ? x.state.level >= 3 : x.state.level !== 4); if (alike.length >= 3) use = alike;
+  // Shops give warranty and ask more, so they only count when there are too few ads from people.
+  const people = use.filter(x => !SHOPS.includes(x.site)); if (people.length >= 3) use = people;
   const dist = ad ? km(home, placeOf(ad)) : null, high = ad?.bids?.high ?? 0, cents = ad ? real(ad.price) && Math.max(real(ad.price), high) : null, add = ad ? costs(ad, c, dist) : 0, total = cents == null ? null : cents + add, say = () => verdict({ ask: ad?.type === 'shop' && !ad.used ? null : total, prices: use.map(x => x.total), fresh, state: st?.level }); let v = say();
   // Far too cheap and with a word that FairMark does not know: most likely an accessory that is not in the list.
   if (c.noParts && v.sure) { const mid = v.normal.mid; for (const x of all) if (!x.no.length && x.total != null && (x.total < mid * .35 && strange(x.title, w) || v.n > 3 && x.total < mid * .1)) x.no.push('odd'); if (use.some(x => x.no.includes('odd'))) { use = use.filter(x => !x.no.includes('odd')); v = say(); } }

@@ -2,8 +2,8 @@
 import { BRANDS, STOP, COLORS, GENERIC, VARIANT, GLUED, PART, SOFTPART, WITH, FOR } from './words.js';
 
 export const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘`´]/g, "'").replace(/ß/g, 'ss');
-const UNIT = /^(gb|tb|mb|gig|terabyte|gigabyte|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|inches|zoll|"|mm|cm|m|km|kg|gr|gram|l|liter|ltr|fps|mp|megapixel|bit|jaar|jaren|maanden|maand|weken|dagen|years|year|jahre|euro|eur|x|st|stuks|stk|pcs|bay|bays|baai|core|cores|kerne|personen|persoons|delig|rpm|tpm|port|ports|poorts|ports|%)$/;
-const SPEC = /^(\d+([.,]\d+)?(gb|tb|mb|gig|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|zoll|mm|cm|km|kg|gr|l|liter|fps|mp|bit|st|bay|core|rpm|jaar|%|"|e|de|ste|nd|rd|th)|\d+x\d+(x\d+)?|\d{1,3}[xk]|x\d+|\d+[.,]\d+)$/;
+const UNIT = /^(gb|tb|mb|gig|terabyte|gigabyte|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|inches|zoll|"|mm|cm|m|km|kg|gr|gram|l|ml|cl|dl|liter|ltr|fps|mp|megapixel|bit|jaar|jaren|maanden|maand|weken|dagen|years|year|jahre|euro|eur|x|st|stuks|stk|pcs|bay|bays|baai|core|cores|kerne|personen|persoons|delig|rpm|tpm|port|ports|poorts|ports|%)$/;
+const SPEC = /^(\d+([.,]\d+)?(gb|tb|mb|gig|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|zoll|mm|cm|km|kg|gr|gram|l|ml|cl|dl|liter|fps|mp|bit|st|bay|core|rpm|jaar|%|"|e|de|ste|nd|rd|th)|\d+x\d+(x\d+)?|\d{1,3}[xk]|x\d+|\d+[.,]\d+)$/;
 const YEAR = /^(19[5-9]\d|20[0-4]\d)$/;
 
 // A lens is its length and its opening: "50mm f/1.8", "24-70mm F2.8" become one word.
@@ -11,10 +11,10 @@ const GLASS = /\b(\d{1,3})(?:\s?-\s?(\d{2,3}))?\s?mm\b(?:\s*(?:f\s?\/?\s?|1\s?:\
 const glass = s => CAM.test(s) ? s.replace(GLASS, (m, a, b, f) => ` ${a}${b ? 'to' + b : ''}mm${f ? 'f' + f.replace(',', '.').replace(/\.0$/, '') : ''} `) : s;
 export const isLens = b => /^\d+(to\d+)?mm(f[\d.]+)?$/.test(b ?? '');
 // One name for things people write in different ways.
-const same = s => glass(s)
+const same = s => glass(s).replace(/\blevi'?s\b/g, 'levis')
   .replace(/\b(g[a-z]{2,3})\s?(10[.,]8|12|14[.,]4|18|36)\s?v?(?:-li)?\s?-\s?(\d{1,3})(?:\s?c)?\b/g, '$1$2v$3')
   .replace(/\bplay\s*station\b/g, 'playstation').replace(/\bps\s?-?([1-5])\b/g, 'playstation $1').replace(/\bplaystation([1-5])\b/g, 'playstation $1')
-  .replace(/\bair\s+pods?\b/g, 'airpods').replace(/\bmac\s+book\b/g, 'macbook').replace(/\bi\s+phone\b/g, 'iphone').replace(/\bmark\s+(i{1,3}|iv|[2-5])\b/g, (_, n) => ' mk' + ({ i: 1, ii: 2, iii: 3, iv: 4 }[n] ?? n))
+  .replace(/\bplaystation\s*(?:[45]\s*)?vr\s*([12])?\b/g, 'psvr$1').replace(/\bps\s?vr\s*([12])\b/g, 'psvr$1').replace(/\bair\s+pods?\b/g, 'airpods').replace(/\bmac\s+book\b/g, 'macbook').replace(/\bi\s+phone\b/g, 'iphone').replace(/\bmark\s+(i{1,3}|iv|[2-5])\b/g, (_, n) => ' mk' + ({ i: 1, ii: 2, iii: 3, iv: 4 }[n] ?? n))
   .replace(/\b(\d{1,2})(?:nd|rd|th|e|de|st)\s+(?:gen(?:eration|eratie)?|generatie)\b/g, ' gen$1 ').replace(/\bgen(?:eration|eratie|\.)?\s*([1-9]\d?)\b/g, ' gen$1 ')
   .replace(/\b(ipad(?:\s+(?:air|mini))?)\b(?!\s+\d\b)([^+&]*?)\bgen([1-9])\b/g, '$1 $3 $2').replace(/\bquiet\s?comfort\s+(\d+)/g, 'qc$1').replace(/\be[\s-]bikes?\b/g, 'ebike').replace(/\b(airpods(?:\s+(?:pro|max))?|(?:apple\s+)?pencil)\s+([1-9])\b(?!\s*(?:x|st|stuks))/g, '$1 gen$2').replace(/\bserie\b/g, 'series').replace(/\bapple\s+watch\s+(\d{1,2})\b(?!\s*mm)(?:\s+series\b)?/g, 'apple watch series $1').replace(/\blenovothinkpad\b/g, 'lenovo thinkpad').replace(/\bx1\s+(carbon|yoga|nano|extreme|tablet)\b/g, 'x1$1').replace(/\bjoy[\s-]*cons?\b/g, 'joycon').replace(/\b(nintendo\s+switch)\s+1\b/g, '$1').replace(/\bseries\s+([xs])\b/g, 'series$1').replace(/\bxbox\s+one\s+([xs])\b/g, 'xbox one$1').replace(/\bryzen\s+[3579]\s+(?=\d{4})/g, 'ryzen ')
   .replace(/^(?=.*\b(?:elitedesk|prodesk|eliteone|proone|elitebook|probook|zbook)\b)(.*)$/s, x => x.replace(/\bg\s?(\d{1,2})\b/g, ' gen$1 '))
@@ -96,15 +96,15 @@ export function read(title, more = {}) {
   if (!brand && more.brand && BRANDS.has(plain(more.brand))) brand = plain(more.brand);
   let base = '', vars = [], from = -1, to = -1, number = false, pre = [];
   const word = x => /^[a-z]{1,14}$/.test(x ?? '') && !STOP.has(x) && !COLORS.has(x) && !UNIT.test(x) && !VARIANT.has(x) && !PART.test(x);
-  const fam = i => /^\dx$/.test(t[i]) && i > 0 && (/^(fenix|quatix|tactix|epix|instinct|forerunner)$/.test(t[i - 1]) || word(t[i - 1]) && VARIANT.has(t[i + 1]) && t[i + 1] !== '+');
-  const code = i => isLens(t[i]) || fam(i) || /\d/.test(t[i]) && /[a-z]/.test(t[i]) && !isSpec(t, i) && !GENERIC.test(t[i]) && !/^gen\d+$/.test(t[i]) && !/^mk\d$/.test(t[i]);
+  const dress = /\b(jeans|broek|chino|pants|heren|dames|shirt|jas|trui)\b/.test(p), fam = i => /^\dx$/.test(t[i]) && i > 0 && (/^(fenix|quatix|tactix|epix|instinct|forerunner)$/.test(t[i - 1]) || word(t[i - 1]) && VARIANT.has(t[i + 1]) && t[i + 1] !== '+');
+  const code = i => isLens(t[i]) || fam(i) || /\d/.test(t[i]) && /[a-z]/.test(t[i]) && !isSpec(t, i) && !GENERIC.test(t[i]) && !(dress && /^[wl]\d{2}$/.test(t[i])) && !/^gen\d+$/.test(t[i]) && !/^mk\d$/.test(t[i]);
   // "Samsung 980 Pro voor PS5": what comes after "voor" is not what is for sale, as long as there is a brand in front of it.
   const cut = t.findIndex((x, i) => i > 1 && FOR.test(x) && t.slice(0, i).some(y => BRANDS.has(y)) && !t.slice(0, i).some((y, k) => PART.test(y) && !WITH.test(t[k - 1] ?? ''))), end = cut < 0 ? t.length : cut;
   for (let i = 0; i < end && !base; i++) {
     let c = '', a = i, b = i;
     if (/^i[3579]$/.test(t[i]) && /^\d{4,5}[a-z]*$/.test(t[i + 1] ?? '')) { c = t[i + 1]; b = i + 1; }
     else if (code(i)) { c = t[i]; if (/^\d/.test(c) && !/^\d{5}/.test(c) && !isLens(c) && i && (/^[a-z]{1,4}$/.test(t[i - 1]) || /^\d{1,2}[a-z]{1,2}$/.test(c)) && word(t[i - 1]) && !BRANDS.has(t[i - 1])) { c = t[i - 1] + c; a = i - 1; } }
-    else if (/^\d{1,5}\+?$/.test(t[i]) && !isSpec(t, i) && i && (word(t[i - 1]) && (!BRANDS.has(t[i - 1]) || /^(playstation|airpods)$/.test(t[i - 1])) || i > 1 && t[i - 1].length > 2 && VARIANT.has(t[i - 1]) && word(t[i - 2]))) { c = t[i - 1] + t[i]; a = i - 1; }
+    else if (/^\d{1,5}\+?$/.test(t[i]) && !isSpec(t, i) && i && (word(t[i - 1]) && (!BRANDS.has(t[i - 1]) || /^(playstation|airpods)$/.test(t[i - 1])) || i > 1 && t[i - 1].length > 2 && VARIANT.has(t[i - 1]) && (word(t[i - 2]) || t[i - 2] === 'air' && t[i - 1] === 'max'))) { c = t[i - 1] + t[i]; a = i - 1; }
     if (!c || c.length < 2) continue;
     const s = split(c); base = s.base; from = a; to = b; vars = uniq([...s.vars, ...after(t, b + 1)]);
     // "MacBook Air M1": here the word in front belongs to the model too.
@@ -154,6 +154,8 @@ export function part(title, want, info = {}) {
     if (!PART.test(t[i]) || mine.has(t[i])) continue;
     if (want?.nas && /^(behuizing|case)$/.test(t[i])) continue;
     if (linked) continue;
+    // "Sony WH-1000XM4 draadloze headset" is the thing itself.
+    if (/^(headset|headphones?|koptelefoon)$/.test(t[i]) && /^(wh|wf|qc|hd|mdr|arctis|momentum|px)\d/.test(want?.base ?? '')) continue;
     // "Accu boormachine" and "game PC" are the thing itself.
     if (/^(accu|akku)$/.test(t[i]) && /(machine|boor|schroef|bohrer|schrauber|zaag|schuur|slijp|maaier|blazer|trimmer|schaar|stofzuiger|grinder|drill)/.test(t.filter((x, k) => k !== i).join(' ')) && !t.slice(i + 1, i + 2).some(x => FOR.test(x))) continue;
     if (/^games?$/.test(t[i]) && /^(pc|pcs|computer|laptop|console|edition|boy)$/.test(t[i + 1] ?? '')) continue;
