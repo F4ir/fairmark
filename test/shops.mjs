@@ -63,7 +63,7 @@ try {
     await shop.front(); await shop.go('https://winkel.test/niets'); await sleep(700); is('blue again', await blue()); await press('#check'); s = await done(); has('no product', s, /niet één duidelijk product/); await shot('21-geen');
     const ad = await b.tab('https://www.marktplaats.nl/v/computers/nas/m1-synology'); await ad.front(); await sleep(400); await press('#check'); s = await done(); has('an ad', s, /te duur|normale prijs|goede deal/i); await shop.front(); await sleep(400); is('blue in the other tab', await blue()); has('way back', await body(), /Terug naar de advertentie/);
     // From the list of the price watch it goes straight to the page
-    await press('.top .btn.bare'); await sleep(200); await ad.front(); await sleep(300); await press('#check'); s = await done(); has('leaves the watch', s, /Synology NAS DS214/);
+    await press('.top .btn.bare:not(#ads)'); await sleep(200); await ad.front(); await sleep(300); await press('#check'); s = await done(); has('leaves the watch', s, /Synology NAS DS214/);
     // What was checked is kept
     let h = await store('history'); is('history', h.map(x => [x.title, x.site, x.host, x.cents, x.verdict, x.url]), [['Synology NAS DS214', 'marktplaats', '', 7500, 'dear', h[0].url], ['Synology DS214', 'shop', 'winkel.test', 24900, 'dear', 'https://winkel.test/nas']]);
     const o = await b.tab(b.url('ui/options.html#history')); await o.size(1100, 800); await sleep(400); const ot = await o.js('document.body.innerText'); has('list', ot, /2 pagina's gecheckt/); has('price and verdict', ot, /€ 249\s*Nieuw elders goedkoper/); is('links', await o.js(`[...document.querySelectorAll('.past a')].map(a=>a.href)`), h.map(x => x.url)); await o.shot(path.join(root, 'out/shots/22-geschiedenis.png'));

@@ -16,7 +16,7 @@ const link = /https?:\/\/[^\s)]+|\bwww\.[^\s)]+/g;
 
 export function signals(ad, v, now = Date.now()) {
   const p = plain(`${ad.title ?? ''} . ${ad.text ?? ''}`), out = [], s = ad.seller ?? {}, add = (code, weight, arg) => out.push({ code, weight, arg });
-  if (v?.ratio != null && v.kind !== 'broken' && v.ratio < .5) add('cheap', v.sure ? 3 : 1, Math.round((1 - v.ratio) * 100));
+  const under = v?.ratio != null ? Math.round((1 - v.ratio) * 100) : 0; if (v?.kind === 'odd') add('cheap', 3, under);
   const months = s.since ? (now - s.since) / 2.63e9 : s.years != null ? s.years * 12 : null;
   const fresh = s.fresh || months != null && months < 3;
   if (fresh) add('newseller', 2); else if (months != null && months < 12) add('youngseller', 1);
@@ -32,6 +32,8 @@ export function signals(ad, v, now = Date.now()) {
   if ((ad.text?.match(link) ?? []).some(u => !/marktplaats|tweakers|ebay|2dehands|2ememain|youtu/.test(u)) && !s.business) add('link', 1);
   if (ad.photos === 0) add('nophoto', 2); else if (ad.photos === 1 && ad.site !== 'ebay') add('onephoto', 1);
   if (ad.text != null && ad.text.replace(/\s+/g, '').length < 40) add('short', 1);
+  // Half price alone is just a good deal. Together with other things it does say something.
+  if (v?.kind === 'good' && v.sure && v.ratio < .5 && out.reduce((n, x) => n + x.weight, 0) >= 4) add('cheap', 1, under);
   out.sort((a, b) => b.weight - a.weight);
   // Several together say more than one alone.
   const sum = out.reduce((n, x) => n + x.weight, 0); return { list: out, level: sum >= 6 || out.some(x => x.weight === 3) && sum >= 5 ? 2 : sum >= 3 ? 1 : 0 };

@@ -1,0 +1,2 @@
+/* Only when the ad blocker is on. Offers of sellers stay, also the paid ones. */
+.gadget-banner-wrapper, .vi-lb-placeholder, .srp-1p__banner, .srp-1p__link, .srp-banner, div[title="ADVERTISEMENT"], div[id^="ad_html_"], .s-answer-region-center-top > div[id^="placement"][style*="min-height"] { display: none !important; }

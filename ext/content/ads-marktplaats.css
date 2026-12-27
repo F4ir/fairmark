@@ -1,0 +1,2 @@
+/* Only when the ad blocker is on. Ads of sellers stay, also the paid ones on top. */
+.hz-Banner, .bannerContainerLoading, .Banners-bannerFeedItem, .BannerRight-root, .BannerBottom-root, .right-banner-root-container, .vip-banner-top-sticky-container, #top-banner-wrapper, #banner-top-dt-container, div[id^="banner-"], div[id^="premium-content"], [class*="BrandTileBanner"], [id^="adsense"] { display: none !important; }

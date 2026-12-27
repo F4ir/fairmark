@@ -27,6 +27,8 @@ FairMark finds the product and its price on the page and tells you if it is chea
 
 ## History
 
+There is a light ad blocker for the sites FairMark supports, and nowhere else. It removes banners, not the ads of sellers. The shield next to Check turns it off and on.
+
 What you checked is in the settings, with a link to the page. It stays in your browser, and you can turn it off or clear it.
 
 ## Price watch
@@ -69,6 +71,7 @@ node test/texts.mjs
 node test/settings.mjs
 node test/panel.mjs
 node test/shops.mjs
+node test/ads.mjs
 node test/deep.mjs
 node test/stress.mjs 1-250
 ```

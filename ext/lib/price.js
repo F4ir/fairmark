@@ -16,6 +16,8 @@ export function normal(prices) {
   let a = prices.filter(x => x > 0); if (!a.length) return null; const m = median(a); if (a.length > 3) a = a.filter(x => x > m * .35 && x < m * 2.6);
   const s = a.sort((x, y) => x - y); return { mid: Math.round(median(s)), low: Math.round(at(s, .25)), high: Math.round(at(s, .75)), min: s[0], max: s.at(-1), n: s.length };
 }
+// Second hand is cheap, and that is the point. Only a price that hardly anyone would ask is worth a warning: for something of a hundred euros below a fifth, for dear things (where the cheating is) below a third. Little things are never suspicious.
+export const tooCheap = (c, mid) => c != null && mid >= 6000 && c < mid * (mid >= 40000 ? .35 : mid >= 15000 ? .3 : .2);
 // The verdict. ask: what you pay in cents, or null when you can only bid.
 export function verdict({ ask, prices, fresh, state }) {
   const n = normal(prices), out = { n: n?.n ?? 0, normal: n, fresh: fresh ?? null, ratio: null, sure: n ? n.n >= 5 ? 2 : n.n >= 3 ? 1 : 0 : 0, kind: 'unknown', why: [] };
@@ -25,7 +27,7 @@ export function verdict({ ask, prices, fresh, state }) {
   if (fresh && ask >= fresh * .97 && state !== 4) { out.kind = 'dear'; out.why.push(['abovenew']); }
   if (!worth) { if (fresh) { out.ratioNew = ask / fresh; if (out.kind !== 'dear') { out.kind = ask > fresh * .8 && state !== 4 ? 'dear' : 'unknown'; out.why.push([out.kind === 'dear' ? 'nearnew' : 'onlynew', Math.round((1 - ask / fresh) * 100)]); } } else out.why.push(['nothing']); return out; }
   const r = out.ratio = ask / worth, pct = Math.round(Math.abs(1 - r) * 100);
-  if (out.kind !== 'dear') out.kind = r < .5 ? 'odd' : r <= .86 ? 'good' : r <= 1.13 ? 'fair' : 'dear';
+  if (out.kind !== 'dear') out.kind = out.sure && tooCheap(ask, worth) ? 'odd' : r <= .86 ? 'good' : r <= 1.13 ? 'fair' : 'dear';
   out.why.push([r < .97 ? 'below' : r > 1.03 ? 'above' : 'equal', pct]);
   if (fresh && !out.why.some(w => w[0] === 'abovenew') && ask > fresh * .8 && state !== 4) out.why.push(['closenew', Math.round((1 - ask / fresh) * 100)]);
   // One other ad says nothing yet, and with two "good deal" would promise too much.
@@ -37,7 +39,7 @@ export function verdict({ ask, prices, fresh, state }) {
 // A new one in a shop: is it cheaper new somewhere else, and what does second hand save? best: the lowest new price elsewhere, normal: what second hand usually costs.
 export function shopVerdict({ ask, best, normal, n = 0 }) {
   const why = []; let kind = 'shop'; if (!(ask > 0)) return { kind, why: [['noprice']] };
-  if (best > 0) { const p = Math.round((ask - best) / ask * 100); if (ask < best * .6) { kind = 'odd'; why.push(['odd', best]); } else if (ask <= best * 1.02) { kind = 'good'; why.push([ask < best * .98 ? 'under' : 'lowest', best]); } else { kind = ask <= best * 1.08 ? 'fair' : 'dear'; why.push(['above', best, p]); } }
+  if (best > 0) { const p = Math.round((ask - best) / ask * 100); if (ask < best * .5) { kind = 'odd'; why.push(['odd', best]); } else if (ask <= best * 1.02) { kind = 'good'; why.push([ask < best * .98 ? 'under' : 'lowest', best]); } else { kind = ask <= best * 1.08 ? 'fair' : 'dear'; why.push(['above', best, p]); } }
   const least = best > 0 && kind !== 'odd' ? Math.min(ask, best) : ask; if (normal > 0 && n > 1) why.push(normal > least * 1.05 ? ['newer', normal] : normal < ask * .95 ? ['save', ask - normal, Math.round((1 - normal / ask) * 100)] : ['nosave']); if (!best) why.push(['nobest']); return { kind, why };
 }
 const round = c => { const e = c / 100, s = e < 50 ? 1 : e < 200 ? 5 : e < 1000 ? 10 : 25; return Math.max(1, Math.round(e / s) * s) * 100; };

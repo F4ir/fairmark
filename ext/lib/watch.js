@@ -3,6 +3,7 @@
 import { api, getCfg, isNl, link, locked } from './shared.js';
 import { WATCHED, direct, allowed, whole, fill } from './sites.js';
 import { want, check, homeOf } from './check.js';
+import { tooCheap } from './price.js';
 import { load } from './places.js';
 
 export const EVERY = [12, 24, 72, 0], PCTS = [10, 15, 20, 30], MOST = 10, HOUR = 36e5;
@@ -25,7 +26,7 @@ export const awake = (c, now = new Date()) => { const h = now.getHours(), { from
 export function judge(w, items, c, home) {
   const r = check({ ad: null, w: want(null, w.term), lists: items, c: { ...c, minPrice: 0, maxPrice: 0, maybe: false }, fresh: null, home }), n = r.v.normal, l = r.keep.filter(x => x.total != null && x.match.level === 'exact' && x.price.kind !== 'BID').sort((a, b) => a.total - b.total);
   // "Good deal" needs something to compare with.
-  const enough = !!n && r.used >= 4, line = enough && w.deal ? n.mid * (1 - w.pct / 100) : 0, finds = l.map(x => { const pct = enough ? (1 - x.total / n.mid) * 100 : null; return { key: `${x.site}:${x.id}`, url: x.url, title: x.title, site: x.site, total: x.total, place: x.place, km: x.dist, pct, hit: !(enough && x.total < n.mid * .1) && (w.price > 0 && x.total <= w.price || line > 0 && x.total <= line), odd: enough && x.total < n.mid * .5 }; });
+  const enough = !!n && r.used >= 4, line = enough && w.deal ? n.mid * (1 - w.pct / 100) : 0, finds = l.map(x => { const pct = enough ? (1 - x.total / n.mid) * 100 : null; return { key: `${x.site}:${x.id}`, url: x.url, title: x.title, site: x.site, total: x.total, place: x.place, km: x.dist, pct, hit: !(enough && x.total < n.mid * .1) && (w.price > 0 && x.total <= w.price || line > 0 && x.total <= line), odd: enough && tooCheap(x.total, n.mid) }; });
   const news = finds.filter(f => f.hit && !(w.seen[f.key] <= f.total)); return { low: l[0]?.total ?? null, normal: n?.mid ?? null, n: r.used, finds, news };
 }
 // Looks once. quiet: you are looking at it yourself, so no message is needed.

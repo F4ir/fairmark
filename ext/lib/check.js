@@ -3,7 +3,8 @@ import { asks, read, insides, textDisks, match, part, differs, several, wanted, 
 import { judgeState } from './state.js';
 import { SHOPS } from './shared.js';
 import { look, sought } from './look.js';
-import { verdict, fake } from './price.js';
+import { verdict, fake, tooCheap } from './price.js';
+import { signals } from './signals.js';
 import { placeOf, postcode, km } from './places.js';
 
 export const want = (ad, term) => {
@@ -87,8 +88,10 @@ export function check({ ad, w, lists, c, fresh, home }) {
   const dist = ad ? km(home, placeOf(ad)) : null, high = ad?.bids?.high ?? 0, cents = ad ? real(ad.price) && Math.max(real(ad.price), high) : null, add = ad ? costs(ad, c, dist) : 0, total = cents == null ? null : cents + add, say = () => verdict({ ask: ad?.type === 'shop' && !ad.used ? null : total, prices: use.map(x => x.total), fresh, state: st?.level }); let v = say();
   // Far too cheap and with a word that FairMark does not know: most likely an accessory that is not in the list.
   if (c.noParts && v.sure) { const mid = v.normal.mid; for (const x of all) if (!x.no.length && x.total != null && (x.total < mid * .35 && strange(x.title, w) || v.n > 3 && x.total < mid * .1)) x.no.push('odd'); if (use.some(x => x.no.includes('odd'))) { use = use.filter(x => !x.no.includes('odd')); v = say(); } }
-  // Less than half of what is normal is not simply "cheaper": it stands apart, so you look twice.
-  v.mixed = mixed; const keep = all.filter(x => !x.no.length).sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity)), out = all.filter(x => x.no.length), low = v.sure ? keep.filter(x => x.total != null && x.total < v.normal.mid * .5 && (total == null || x.total < total * .985)) : [];
+  // Half price is a good deal, unless the ad itself asks for trouble too: pay first, contact outside the site, a brand new seller.
+  if (c.warn && ad?.type === 'ad' && v.kind === 'good' && v.sure && v.ratio < .5 && signals(ad, v).level === 2) v.kind = 'odd';
+  // Far too cheap is not simply "cheaper": it stands apart, so you look twice.
+  v.mixed = mixed; const keep = all.filter(x => !x.no.length).sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity)), out = all.filter(x => x.no.length), low = v.sure ? keep.filter(x => tooCheap(x.total, v.normal.mid) && (total == null || x.total < total * .985)) : [];
   return { v, state: st, dist, cents, add, total, keep, low, cheaper: total == null ? [] : keep.filter(x => x.total != null && x.total < total * .985 && !low.includes(x)), out, used: use.length, counted: use.map(x => `${x.site}:${x.id}`) };
 }
 // Which ads are worth reading completely? The cheapest ones, because you would go there first, and the ones the normal price comes from.
