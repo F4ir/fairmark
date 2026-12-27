@@ -46,7 +46,7 @@ A table, a bike, a winter coat or a box of Lego: what is it really worth second 
 
 **Light ad blocker**
 - Removes banners on the sites FairMark supports, and nowhere else. The ads of sellers stay.
-- On from the start. The shield next to Check turns it off and on.
+- On from the start. The shield next to Check turns it off and on, and in the settings you choose on which sites it works.
 
 **More second hand sites**
 - 2dehands, Used Products (shops all over the Netherlands, with warranty) and Leapp (refurbished, with warranty) can be switched on in the settings.
@@ -102,7 +102,7 @@ The price watch is the only thing that looks by itself: on Marktplaats and 2deha
 
 ## Privacy
 
-FairMark collects nothing, has no server and no account. What you checked is in the settings, with a link to the page, and stays in your browser. You can turn that off or clear it. Your postcode is never sent to anyone: the distance is worked out on your own computer.
+FairMark collects nothing, has no server and no account. What you checked is in the settings, with a link to the page, and stays in your browser. You can turn that off, clear it, or pick what has to go. Your postcode is never sent to anyone: the distance is worked out on your own computer.
 
 It only goes online for this:
 

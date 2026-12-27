@@ -52,7 +52,7 @@ select{background:var(--card2);border:1px solid var(--line);border-radius:10px;p
 
 /* Settings */
 .note{color:var(--mut);font-size:13px;border-top:1px solid var(--line);padding:11px 0 12px}
-.past{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.past:first-child{border-top:0}.past a{color:inherit;text-decoration:none;font-weight:550}.past a:hover{color:var(--ac)}.past p{font-size:12.5px;color:var(--mut)}.past .dotc{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:2px}.past .p{text-align:right;white-space:nowrap}.past .p b{display:block;font-weight:620}.past .p small{font-size:12px}
+.past{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.past:first-child{border-top:0}.past a{color:inherit;text-decoration:none;font-weight:550}.past a:hover{color:var(--ac)}.past p{font-size:12.5px;color:var(--mut)}.past .dotc{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:2px}.past .p{text-align:right;white-space:nowrap}.past .p b{display:block;font-weight:620}.past .p small{font-size:12px}
 .app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}.app>nav{position:sticky;top:0;height:100vh;padding:22px 14px;display:flex;flex-direction:column;gap:3px;border-right:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font:660 19px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;padding:2px 10px 20px;letter-spacing:-.02em}.brand .logo{width:28px;height:28px}
 .nav{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;border:0;background:none;color:var(--mut);text-align:left;font-weight:550}.nav:hover{color:var(--tx);background:var(--card)}.nav[aria-current]{color:var(--tx);background:var(--card2)}.nav[aria-current] .i{color:var(--ac)}.app>nav .made{margin-top:auto;text-align:left;padding:10px 12px}
@@ -76,3 +76,5 @@ main{padding:32px 38px 80px;max-width:820px;width:100%;display:grid;gap:16px;ali
 .load{display:flex!important;align-items:center;gap:6px;margin-top:5px}.load .spin{width:11px;height:11px}
 @media (max-width:360px){.top .home b{display:none}.tabs button{font-size:12.5px;padding-left:3px;padding-right:3px;gap:4px}}
 .gate{margin-top:10px;border:1px solid var(--ac);background:var(--card2);border-radius:12px;padding:12px 13px}.gate p{color:var(--mut);margin:4px 0 10px}
+.opt.dim{opacity:.5}.tg:disabled{cursor:default}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 0}.tools label{display:flex;align-items:center;gap:14px;cursor:pointer;font-weight:550}.tools .mut{flex:1;font-size:13px}input[type=checkbox]{appearance:auto;width:17px;height:17px;padding:0;margin:0;flex:none;accent-color:var(--ac2);cursor:pointer}.past:nth-child(2){border-top:1px solid var(--line)}

@@ -4,6 +4,8 @@ export const FIREFOX = /^moz-/.test(api?.runtime?.getURL?.('') ?? '');
 export const SITES = ['marktplaats', '2dehands', 'tweakers', 'pricewatch', 'ebay', 'usedproducts', 'leapp'];
 // Shops with second-hand things. Off until you turn them on, and only then the browser asks if FairMark may go there.
 export const SHOPS = ['usedproducts', 'leapp'], OPTIONAL = ['2dehands', ...SHOPS];
+// The sites where the ad blocker can work. The Pricewatch is part of Tweakers, so those two go together.
+export const ADS = SITES.filter(s => s !== 'pricewatch');
 export const NAMES = { marktplaats: 'Marktplaats', '2dehands': '2dehands', tweakers: 'Tweakers', pricewatch: 'Pricewatch', ebay: 'eBay', usedproducts: 'Used Products', leapp: 'Leapp', shop: 'Webshop' };
 export const RADII = [0, 5, 10, 15, 25, 50, 75, 100, 150];
 
@@ -11,7 +13,7 @@ export const DEFAULTS = {
   lang: 'auto', theme: 'dark', postcode: '', land: 'nl', radius: 0, sendFar: true,
   sites: { marktplaats: true, '2dehands': false, tweakers: true, pricewatch: true, ebay: true, usedproducts: false, leapp: false }, auto: true, all: true, deep: true, history: true,
   minState: 2, noParts: true, sameKit: true, maybe: false, reserved: false, abroad: true,
-  get: 'any', addShip: true, minRating: 0, unknownSeller: true, minPrice: 0, maxPrice: 0, skip: '', warn: true, news: true, watch: true, ads: true, hours: { from: 8, to: 22 },
+  get: 'any', addShip: true, minRating: 0, unknownSeller: true, minPrice: 0, maxPrice: 0, skip: '', warn: true, news: true, watch: true, ads: true, adSites: Object.fromEntries(ADS.map(s => [s, true])), hours: { from: 8, to: 22 },
 };
 const one = (...a) => v => a.includes(v), bool = v => typeof v === 'boolean', whole = max => v => Number.isInteger(v) && v >= 0 && v <= max;
 const CHECK = {
@@ -22,6 +24,7 @@ const CHECK = {
 export function clean(raw) {
   const c = structuredClone(DEFAULTS), r = raw && typeof raw === 'object' ? raw : {}; for (const k in CHECK) if (Object.hasOwn(r, k) && CHECK[k](r[k])) c[k] = k === 'hours' ? { from: r[k].from, to: r[k].to } : r[k];
   for (const s of SITES) if (typeof r.sites?.[s] === 'boolean') c.sites[s] = r.sites[s];
+  for (const s of ADS) if (typeof r.adSites?.[s] === 'boolean') c.adSites[s] = r.adSites[s];
   c.sites.pricewatch = true; return c; // Without the price when new there is not much of a verdict, so this one has no switch.
 }
 export const getCfg = async () => clean((await api.storage.local.get('cfg').catch(() => ({}))).cfg);

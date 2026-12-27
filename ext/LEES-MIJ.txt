@@ -11,11 +11,11 @@ GEBRUIKEN
 - Open een advertentie, of een product in een webwinkel, en klik op het icoon.
 - Andere pagina? Klik bovenin het venster op Check. In webwinkels vraagt je browser daarvoor één keer toestemming.
 - Meer tweedehands sites (2dehands, Used Products, Leapp) zet je aan bij Instellingen.
-- Wat je hebt gecheckt staat bij Instellingen, Geschiedenis.
+- Wat je hebt gecheckt staat bij Instellingen, Geschiedenis. Daar wis je alles, of alleen wat je aanvinkt.
 - FairMark kijkt dan zelf op Marktplaats, Tweakers en eBay. Dat kun je uitzetten bij Instellingen, "Alle sites vanzelf".
 - FairMark leest daarna zelf de advertenties na (hooguit twaalf). Wat iets anders blijkt te zijn, staat onder "Weggelaten" met de reden.
 - Klik op het belletje om een product in de gaten te houden. Je krijgt een melding als hij goedkoop genoeg is.
-- Er zit een lichte adblocker in voor deze sites. Uitzetten doe je met het schildje naast Check, of bij Instellingen.
+- Er zit een lichte adblocker in voor deze sites. Uitzetten doe je met het schildje naast Check. Bij Instellingen, Adblocker kies je op welke sites hij werkt.
 - Klik op het tandwiel voor je postcode en de andere instellingen.
 
 FairMark schat. Kijk altijd zelf goed voordat je iets koopt.
