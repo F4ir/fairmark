@@ -1,5 +1,6 @@
 // Things to look out for. Never an accusation: honest sellers do these things too. Every signal has a code, the words are in ui/i18n.js.
 import { plain } from './model.js';
+import { HOMEY, WEAR } from './words.js';
 const OFF = '(?:niet|geen|nooit|no|not|kein|keine|nicht|zonder|liever geen)';
 const T = [
   ['whatsapp', 2, /\b(whats\s?app|wats?app|whatsap|wapp|telegram|signal app)\b|\b(?:app|appje|appen)\b(?=.{0,20}(?:06|\+31|\+32|nummer))/],
@@ -31,7 +32,7 @@ export function signals(ad, v, now = Date.now()) {
   if (ad.shipping && ad.shipping.pickup === false && ad.shipping.send && ad.site !== 'ebay' && !out.some(x => x.code === 'nopickup')) add('nopickup', 1);
   if ((ad.text?.match(link) ?? []).some(u => !/marktplaats|tweakers|ebay|2dehands|2ememain|youtu/.test(u)) && !s.business) add('link', 1);
   if (ad.photos === 0) add('nophoto', 2); else if (ad.photos === 1 && ad.site !== 'ebay') add('onephoto', 1);
-  if (ad.text != null && ad.text.replace(/\s+/g, '').length < 40) add('short', 1);
+  if (ad.text != null && !ad.partial && ad.text.replace(/\s+/g, '').length < 40) add('short', 1);
   // Half price alone is just a good deal. Together with other things it does say something.
   if (v?.kind === 'good' && v.sure && v.ratio < .5 && out.reduce((n, x) => n + x.weight, 0) >= 4) add('cheap', 1, under);
   out.sort((a, b) => b.weight - a.weight);
@@ -47,13 +48,16 @@ export function pluses(ad) {
 }
 // What the ad does not say, and what you would like to know.
 export function questions(ad, want, st) {
-  const p = plain(`${ad.title ?? ''} ${ad.text ?? ''}`), q = [], has = re => re.test(p);
-  if (st.level == null || !has(/\b(werkt|werkend|werkende|getest|working|works|tested|funktioniert|functioneert|functioneel)\b/) && st.level < 4) q.push('works');
+  const p = plain(`${ad.title ?? ''} ${ad.text ?? ''}`), q = [], has = re => re.test(p), name = plain(ad.title), POWER = /\b(elektrisch\w*|electric|led|accu|massage\w*|usb|verwarmd\w*|robot|bluetooth|sta-?op\w*)\b/;
+  // A table has no charger and does not have to work.
+  const quiet = !want?.base?.match(/^(iphone|ipad|galaxy)/) && !want?.nas && !want?.comp && !POWER.test(name) && (HOMEY.test(name) || HOMEY.test((ad.cat ?? '').replace(/[/-]/g, ' ')) || /^(huis-en-inrichting|kleding|boeken|antiek|sieraden|postzegels|verzamelen)/.test(ad.cat ?? '') && !/lamp|apparat|elektr/.test(ad.cat ?? '')), wear = WEAR.test(name), soft = /\b\w*(bank|bankstel|fauteuil|sofa|stoel|stoelen|kleed|tapijt|matras|boxspring|gordijn|gordijnen|knuffel|kussens?)\b/.test(name), big = /\b(?!nacht|tv|bijzet)\w*(tafel|bank|bankstel|kast|bed|boxspring|dressoir|tuinset|loungeset|eethoek|trampoline)\b/.test(name);
+  if (!quiet && (st.level == null || !has(/\b(werkt|werkend|werkende|getest|working|works|tested|funktioniert|functioneert|functioneel)\b/) && st.level < 4)) q.push('works');
   if (st.level !== 4 && st.level !== 0 && !has(/\b(kras|krassen|krasjes|schade|gebruikssporen|beschadig\w*|scratch\w*|damage|kratzer)\b/)) q.push('damage');
   if (want?.nas && want.disks == null) q.push('disks');
-  if (has(/\b(iphone|ipad|galaxy|telefoon|smartphone|laptop|macbook|e-?bike|fiets|stofzuiger|dyson)\b/) && st.battery == null && st.level !== 4) q.push('battery');
+  if (has(/\b(iphone|ipad|galaxy|telefoon|smartphone|laptop|macbook|e-?bike|elektrische fiets|dyson)\b|\b(?:accu|draadloze|steel)\s?stofzuiger\b/) && st.battery == null && st.level !== 4) q.push('battery');
   if (has(/\b(iphone|ipad|macbook|airpods|apple watch)\b/) && !has(/icloud/)) q.push('icloud');
-  if (!has(/\b(oplader|lader|voeding|adapter|kabel|charger|netzteil|compleet|complete|accessoires)\b/) && /\d/.test(want?.base ?? '') && !/^(rtx|gtx|rx|\d)/.test(want.base)) q.push('complete');
+  if (quiet && !has(/\b\d{2,3}\s?(?:x|bij|cm)\b|\bmaat\s?\w{1,4}\b|\b(?:afmeting\w*|maten)\b/) && !/\b\w*(boek|boeken|puzzel|servies)\b/.test(name)) q.push(wear ? 'fit' : 'size'); if (quiet && (soft || wear) && st.level !== 4 && !has(/\b(rookvrij|huisdier\w*|dierenvrij|niet gerookt)\b/)) q.push('smoke'); if (quiet && big && ad.shipping?.pickup !== false && !has(/\b(demonteer\w*|gedemonteerd|uit elkaar)\b/)) q.push('apart');
+  if (!quiet && !has(/\b(oplader|lader|voeding|adapter|kabel|charger|netzteil|compleet|complete|accessoires)\b/) && /\d/.test(want?.base ?? '') && !/^(rtx|gtx|rx|\d)/.test(want.base)) q.push('complete');
   if (!has(/\b(bon|aankoopbewijs|factuur|receipt|invoice|rechnung|bonnetje)\b/) && !ad.warranty) q.push('receipt');
   if (!has(/\b(maanden|jaar oud|gekocht in|aangeschaft|bouwjaar|20[12]\d|jaren oud)\b/) && ad.age == null && st.level !== 4) q.push('age');
   if (ad.price?.kind === 'BID' || ad.price?.kind === 'NONE') q.unshift('price');

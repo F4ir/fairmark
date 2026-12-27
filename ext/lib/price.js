@@ -16,18 +16,20 @@ export function normal(prices) {
   let a = prices.filter(x => x > 0); if (!a.length) return null; const m = median(a); if (a.length > 3) a = a.filter(x => x > m * .35 && x < m * 2.6);
   const s = a.sort((x, y) => x - y); return { mid: Math.round(median(s)), low: Math.round(at(s, .25)), high: Math.round(at(s, .75)), min: s[0], max: s.at(-1), n: s.length };
 }
-// Second hand is cheap, and that is the point. Only a price that hardly anyone would ask is worth a warning: for something of a hundred euros below a fifth, for dear things (where the cheating is) below a third. Little things are never suspicious.
-export const tooCheap = (c, mid) => c != null && mid >= 6000 && c < mid * (mid >= 40000 ? .35 : mid >= 15000 ? .3 : .2);
+// Second hand is cheap, and that is the point. Only a price that hardly anyone would ask is worth a warning: for something of a hundred euros below a fifth, for dear things (where the cheating is) below a third. Little things are never suspicious. calm: furniture, prams, clothes and the like, that people just want to get rid of.
+export const tooCheap = (c, mid, calm) => c != null && mid >= (calm ? 15000 : 6000) && c < (calm ? mid * .1 : mid * (mid >= 40000 ? .35 : mid >= 15000 ? .3 : .2));
 // The verdict. ask: what you pay in cents, or null when you can only bid.
-export function verdict({ ask, prices, fresh, state }) {
+export function verdict({ ask, prices, fresh, state, calm }) {
   const n = normal(prices), out = { n: n?.n ?? 0, normal: n, fresh: fresh ?? null, ratio: null, sure: n ? n.n >= 5 ? 2 : n.n >= 3 ? 1 : 0 : 0, kind: 'unknown', why: [] };
   const worth = n?.mid ?? null;
   if (state === 0) { out.kind = 'broken'; out.why.push(['broken']); if (ask && worth) out.ratio = ask / worth; return out; }
   if (ask == null) { out.kind = worth ? 'bid' : 'unknown'; if (out.n > 2) out.offer = round(worth * .85); out.why.push([worth ? 'noprice' : 'nothing']); return out; }
   if (fresh && ask >= fresh * .97 && state !== 4) { out.kind = 'dear'; out.why.push(['abovenew']); }
   if (!worth) { if (fresh) { out.ratioNew = ask / fresh; if (out.kind !== 'dear') { out.kind = ask > fresh * .8 && state !== 4 ? 'dear' : 'unknown'; out.why.push([out.kind === 'dear' ? 'nearnew' : 'onlynew', Math.round((1 - ask / fresh) * 100)]); } } else out.why.push(['nothing']); return out; }
+  // Asking more second hand than it costs new: then the others are something else, or dreaming. New is what counts.
+  if (fresh && worth > fresh * 1.1 && out.kind !== 'dear') { out.ratio = ask / fresh; out.kind = tooCheap(ask, fresh, calm) ? 'odd' : ask > fresh * .8 && state !== 4 ? 'dear' : ask > fresh * .6 ? 'fair' : 'good'; out.why.push([out.kind === 'dear' ? 'nearnew' : 'undernew', Math.round((1 - ask / fresh) * 100)]); out.over = true; return out; }
   const r = out.ratio = ask / worth, pct = Math.round(Math.abs(1 - r) * 100);
-  if (out.kind !== 'dear') out.kind = out.sure && tooCheap(ask, worth) ? 'odd' : r <= .86 ? 'good' : r <= 1.13 ? 'fair' : 'dear';
+  if (out.kind !== 'dear') out.kind = out.sure && tooCheap(ask, worth, calm) ? 'odd' : r <= .86 ? 'good' : r <= 1.13 ? 'fair' : 'dear';
   out.why.push([r < .97 ? 'below' : r > 1.03 ? 'above' : 'equal', pct]);
   if (fresh && !out.why.some(w => w[0] === 'abovenew') && ask > fresh * .8 && state !== 4) out.why.push(['closenew', Math.round((1 - ask / fresh) * 100)]);
   // One other ad says nothing yet, and with two "good deal" would promise too much.

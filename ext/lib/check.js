@@ -6,10 +6,13 @@ import { look, sought } from './look.js';
 import { verdict, fake, tooCheap } from './price.js';
 import { signals } from './signals.js';
 import { placeOf, postcode, km } from './places.js';
+import { CALM } from './words.js';
 
 export const want = (ad, term) => {
-  const w = find(ad, term); if (!w) return w; const p = ownPart(term ?? ad.title, w); if (p) { w.extra = p; if (term == null && !plain(w.term).includes(p)) w.term += ' ' + p; } return w;
+  const w = find(ad, term); if (!w) return w; if (w.tyre) w.rims = RIMS.test(plain(ad && ad.type !== 'shop' ? `${ad.title} ${ad.text ?? ''}` : term)) && !/\b(zonder|geen|excl\w*)\s(?:de\s)?velgen\b/.test(plain(ad?.text ?? '')); w.many = Math.max(ad && ad.type !== 'shop' ? count(ad.title, w) : 0, count(term, w)); const p = ownPart(term ?? ad.title, w); if (p) { w.extra = p; if (term == null && !plain(w.term).includes(p)) w.term += ' ' + p; } return w;
 };
+// The 7X in "Fenix 7X" is its name, not seven of them.
+const count = (title, w) => { const n = several(title); return n > 1 && plain(w.term).split(' ').some(x => x.endsWith(n + 'x')) ? 0 : n; };
 const find = (ad, term) => {
   const own = ad ? read(ad.title, { category: ad.category, brand: ad.brand ?? ad.attrs?.find(a => /^(merk|brand|marke)$/i.test(a[0]))?.[1] }) : null; if (term == null) {
     // A title such as "Mooie NAS te koop" says little: then the product that the site itself linked to it, or the text.
@@ -34,13 +37,16 @@ export const real = p => p && p.coin === 'EUR' && p.cents > 0 && !fake(p.cents) 
 const KINDS = /^\w*(koeler|cooler|fan|ventilator|dock|dockingstation|controllers?|remote|afstandsbediening|charger|lader|oplader|scherm|display|lcd|standaard|houder|holder|beugel|bracket|mount|accu|akku|battery|batterij|psu|voeding|netzteil|adapter|kabel|cable|game|games|spel|spellen|filter|case|moederbord|motherboard|mainboard|stylus|strap|bandjes?|draagtas|tas|sleeve|borstel|mand|bak)$/;
 const told = (x, re) => (x.attrs ?? []).filter(a => re.test(a[0])).map(a => a.join(' ').replace(/[()]/g, ' ')).join(' ; '), stored = x => { const a = (x.attrs ?? []).find(a => /opslag|geheugen|capaciteit|speicher|storage|capacity/i.test(a[0]) && !/ram|werkgeheugen/i.test(a[0])); return a ? read('x ' + a[1]).storage : null; };
 // Everything FairMark thinks about one search result.
+const RIMS = /\b(op|met|incl|inclusief|\+)\s?(?:\w+\s){0,3}?\w*velg(en)?\b|\bvelgen(set)?\b/;
 export function weigh(x, w, c, home, kind = '') {
   // The first lines of the text say which product it is. The rest of it is for everything else.
   const m = match(w, x.title, x.short ?? x.text), l = look(x, w, kind), st = judgeState(x), r = read(x.title, { category: w.nas ? 'nas' : '' }); if (w.nas && r.disks == null && x.text) r.disks = textDisks(x.text); if (w.cpu || w.ram) { const a = insides(x.title), b = insides(x.text ?? '', true), d = insides(told(x, /processor|cpu|geheugen|memory|\bram\b/i), true); r.cpu = a.cpu ?? d.cpu ?? b.cpu; r.ram = a.ram ?? d.ram ?? b.ram; } if (!w.nas && w.storage && r.storage == null) r.storage = stored(x);
   const dist = km(home, placeOf(x)), price = real(x.price), add = costs(x, c, dist), kit = m.level === 'other' ? null : differs(w, r), words = c.skip.split(',').map(s => plain(s).trim()).filter(Boolean), p = plain(`${x.title} ${x.text}`), se = x.seller ?? {}, stars = se.percent != null ? se.percent / 20 : se.rating != null && se.reviews !== 0 ? se.rating / (se.max || 5) * 5 : null, no = [];
-  const out = { ...x, match: m, state: st, dist, cents: price, add, total: price == null ? null : price + add, kit, stars, disks: r.disks, storage: r.storage, many: several(x.title), really: l.hard || l.soft, common: /^(print|digital)$/.test(l.hard) ? l.hard : '', set: l.set, doubt: l.doubt, no };
-  if (wanted(x.title) || asks(x.text)) no.push('wanted'); if (m.level === 'other') no.push('model');  const info = {}; if (w.extra) { if (!sameKind(w.extra, x.title) || !ownPart(x.title, w)) no.push('model'); } else if (c.noParts && part(x.title, w, info)) { no.push('part'); out.word = KINDS.test(info.word ?? '') && !(info.word === 'case' && w.tokens.includes('airpods')) ? info.word : ''; if (!out.word && !info.fixed && l.soft !== 'acc') out.common = info.word ?? ''; } else if (c.noParts && l.soft && !l.hard && m.level !== 'other') { no.push('part'); out.word = '~' + l.soft; } if (COPY.test(plain(x.title)) && !COPY.test(plain(w.term))) no.push('copy'); if (l.hard && m.level !== 'other') no.push('other'); if (out.many > 1 && !(several(w.term) > 1)) no.push('many');
-  if (l.doubt) no.push('version'); if (m.level === 'maybe' && !c.maybe) no.push('maybe'); if (kit && kit[2] !== 'more' && c.sameKit) no.push('kit');
+  const out = { ...x, match: m, state: st, dist, cents: price, add, total: price == null ? null : price + add, kit, stars, disks: r.disks, storage: r.storage, many: count(x.title, w), really: l.hard || l.soft, common: /^(print|digital)$/.test(l.hard) ? l.hard : '', set: l.set, doubt: l.doubt, no };
+  if (wanted(x.title) || asks(x.text)) no.push('wanted'); if (m.level === 'other') no.push('model');  const info = {}; if (w.extra) { if (!sameKind(w.extra, x.title) || !ownPart(x.title, w) || w.calm && /\bcomplee?te?\b/.test(plain(x.title)) && !w.tokens.some(y => /^complee?te?$/.test(y))) no.push('model'); } else if (c.noParts && part(x.title, w, info)) { no.push('part'); out.word = KINDS.test(info.word ?? '') && !(info.word === 'case' && w.tokens.includes('airpods')) ? info.word : ''; if (!out.word && !info.fixed && l.soft !== 'acc') out.common = info.word ?? ''; } else if (c.noParts && l.soft && !l.hard && m.level !== 'other') { no.push('part'); out.word = '~' + l.soft; } if (COPY.test(plain(x.title)) && !COPY.test(plain(w.term))) no.push('copy'); if (l.hard && m.level !== 'other') no.push('other'); if (out.many > 1 && out.many !== (w.many ?? 0)) no.push('many'); else if (w.many > 1 && out.many !== w.many) no.push('single');
+  if (l.doubt) no.push('version');
+  // Tyres on rims cost far more than loose tyres.
+  if (w.tyre && m.level !== 'other' && RIMS.test(p) !== !!w.rims) { no.push('kit'); out.rims = true; }; if (m.level === 'maybe' && !c.maybe) no.push('maybe'); if (kit && kit[2] !== 'more' && c.sameKit) no.push('kit');
   if (st.level === 0 && (c.noParts || c.minState > 0)) no.push('broken'); else if (st.level != null && st.level < c.minState) no.push('state');
   if (x.reserved && !c.reserved) no.push('reserved'); if (words.some(s => p.includes(s))) no.push('word');
   if (price != null && (c.minPrice && price < c.minPrice * 100 || c.maxPrice && out.total > c.maxPrice * 100)) no.push('price');
@@ -49,7 +55,7 @@ export function weigh(x, w, c, home, kind = '') {
   if (c.minRating && (stars == null ? !c.unknownSeller : stars < c.minRating)) no.push('seller');
   return out;
 }
-const usable = x => x.match.level === 'exact' && x.cents != null && !x.no.some(n => ['wanted', 'model', 'other', 'version', 'part', 'many', 'broken', 'copy'].includes(n)) && x.state.level !== 0 && x.state.level !== 1;
+const usable = x => x.match.level === 'exact' && x.cents != null && !x.rims && !x.no.some(n => ['wanted', 'model', 'other', 'version', 'part', 'many', 'single', 'broken', 'copy'].includes(n)) && x.state.level !== 0 && x.state.level !== 1;
 
 // Is it really a part, or does this product just carry such a word ("Corsair RM850x voeding")? The prices tell.
 function settle(w, lists, ad) {
@@ -85,14 +91,17 @@ export function check({ ad, w, lists, c, fresh, home }) {
   const people = use.filter(x => !SHOPS.includes(x.site)); if (people.length >= 3) use = people;
   // Copies ask a copy's price. What costs less than a third of new does not say what a real one is worth.
   if (FAKES.test(w.term) && fresh?.cents && fresh.exact !== false) { const honest = use.filter(x => x.total >= fresh.cents * .35); if (honest.length) use = honest; }
-  const dist = ad ? km(home, placeOf(ad)) : null, high = ad?.bids?.high ?? 0, cents = ad ? real(ad.price) && Math.max(real(ad.price), high) : null, add = ad ? costs(ad, c, dist) : 0, total = cents == null ? null : cents + add, say = () => verdict({ ask: ad?.type === 'shop' && !ad.used ? null : total, prices: use.map(x => x.total), fresh, state: st?.level }); let v = say();
+  const calm = !!w.calm || near.length > 2 && near.filter(x => CALM.test(plain(x.title))).length > near.length * .4;
+  const dist = ad ? km(home, placeOf(ad)) : null, high = ad?.bids?.high ?? 0, cents = ad ? real(ad.price) && Math.max(real(ad.price), high) : null, add = ad ? costs(ad, c, dist) : 0, total = cents == null ? null : cents + add, say = () => verdict({ ask: ad?.type === 'shop' && !ad.used ? null : total, prices: use.map(x => x.total), fresh, state: st?.level, calm }); let v = say();
   // Far too cheap and with a word that FairMark does not know: most likely an accessory that is not in the list.
   if (c.noParts && v.sure) { const mid = v.normal.mid; for (const x of all) if (!x.no.length && x.total != null && (x.total < mid * .35 && strange(x.title, w) || v.n > 3 && x.total < mid * .1)) x.no.push('odd'); if (use.some(x => x.no.includes('odd'))) { use = use.filter(x => !x.no.includes('odd')); v = say(); } }
   // Half price is a good deal, unless the ad itself asks for trouble too: pay first, contact outside the site, a brand new seller.
   if (c.warn && ad?.type === 'ad' && v.kind === 'good' && v.sure && v.ratio < .5 && signals(ad, v).level === 2) v.kind = 'odd';
+  // A round oak table is not one product: from a hundred to a thousand euros is all normal. Then it says so, and does not judge.
+  if (w.vague && v.normal && v.n > 1 && (v.normal.high > v.normal.low * 1.5 || v.n > 3 && v.normal.max > v.normal.min * 3 || v.ratio < .5 || v.ratio > 1.9) && ['good', 'fair', 'dear', 'odd', 'bid'].includes(v.kind)) { const whole = x => Math.round(x / 100) * 100, low = whole(v.normal.low), high = whole(v.normal.high); v.loose = true; v.sure = 0; delete v.offer; if (v.kind !== 'bid') { v.kind = 'unknown'; v.why = [['loose', [low, high, total < low ? -1 : total > high ? 1 : 0]]]; } else v.why = [['loose', [low, high]]]; }
   // Far too cheap is not simply "cheaper": it stands apart, so you look twice.
-  v.mixed = mixed; const keep = all.filter(x => !x.no.length).sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity)), out = all.filter(x => x.no.length), low = v.sure ? keep.filter(x => tooCheap(x.total, v.normal.mid) && (total == null || x.total < total * .985)) : [];
-  return { v, state: st, dist, cents, add, total, keep, low, cheaper: total == null ? [] : keep.filter(x => x.total != null && x.total < total * .985 && !low.includes(x)), out, used: use.length, counted: use.map(x => `${x.site}:${x.id}`) };
+  v.mixed = mixed; const keep = all.filter(x => !x.no.length).sort((a, b) => (a.total ?? Infinity) - (b.total ?? Infinity)), out = all.filter(x => x.no.length), top = v.sure ? Math.min(v.normal.mid, fresh?.cents ?? fresh ?? Infinity) : 0, odd = x => !!top && tooCheap(x.total, top, calm), low = v.sure ? keep.filter(x => odd(x) && (total == null || x.total < total * .985)) : [];
+  return { v, odd, state: st, dist, cents, add, total, keep, low, cheaper: total == null ? [] : keep.filter(x => x.total != null && x.total < total * .985 && !low.includes(x)), out, used: use.length, counted: use.map(x => `${x.site}:${x.id}`) };
 }
 // Which ads are worth reading completely? The cheapest ones, because you would go there first, and the ones the normal price comes from.
 export function toRead(r, sites, max) {
@@ -100,7 +109,7 @@ export function toRead(r, sites, max) {
 }
 export const homeOf = c => postcode(c.postcode, c.land);
 // "Nieuwprijs was 299 euro", as the seller says it.
-export function said(text) { const m = /(?:nieuwprijs|nieuw\s?prijs|nieuwwaarde|aankoopprijs|new price|neupreis|\brrp\b|\buvp\b|kost(?:te)?\s+nieuw|nieuw\s+(?:gekocht\s+)?voor)\D{0,22}?(\d[\d.,]*)/i.exec(plain(text)); if (!m) return null; const n = +m[1].replace(/[.,]$/, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'); return n >= 10 && n < 50000 ? Math.round(n * 100) : null; }
+export function said(text) { const m = /(?:nieuwprijs|nieuw\s?prijs|nieuwwaarde|aankoopprijs|new price|neupreis|\brrp\b|\buvp\b|kost(?:te)?\s+nieuw|(?<!\b(?:als|weer) )nieuw\s+(?:gekocht\s+)?voor)\D{0,22}?(\d[\d.,]*)/i.exec(plain(text)); if (!m) return null; const n = +m[1].replace(/[.,]$/, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'); return n >= 10 && n < 50000 ? Math.round(n * 100) : null; }
 // The new price from the Pricewatch: the cheapest of the same model that is really sold new. Not sold any more? Then the last price that is known, if you opened that page.
 // A list does not say that a price is for a refurbished one. So a price of one or two shops, next to versions that nobody sells, does not count until you opened the page. Nor does one that is far below the others.
 function pw(items, w) {

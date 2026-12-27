@@ -51,8 +51,13 @@ export function judgeState(ad) {
     if (level >= 3 && NOT.test(before + ' ')) continue;
     if (level >= 3 && /\b(ventilator|accu|batterij|voeding|schijf|schijven|hdd|ssd|scherm|kabel|oplader|hoes\w*|filter|banden|battery|charger|koeler|fan|lader|verpakking|doos|disk|disks|akku)\s*(?:is|zijn|ook|zit|zitten|ist)?\s*(?:\w+\s)?$/.test(before)) continue;
     if (level < 2 && (LATER.test(next) || PAST.test(before))) { notes.push({ fixed: true, quote: clip(raw, a, z) }); continue; }
+    // The camera of a phone is not the phone.
+    if (level === 0 && /\b\w*(camera|speaker|luidspreker|microfoon|flitser|face id|touch id|vingerafdrukscanner)\s*(?:is|werkt|doet het|zijn|ook)?\s*(?:helaas\s)?$/.test(before) && !/\b\w*(camera|speaker|microfoon|flitser)\b/.test(plain(ad.title ?? ''))) { found.push({ level: 1, quote: clip(raw, a, z) }); continue; }
+    // "You get a broken jigsaw for free with it."
+    if (level < 2 && /\b(gratis|krijg\w* er|erbij|ook nog|cadeau)\s*(?:nog\s)?(?:een|1|m'n|mijn)?\s*$/.test(before)) continue;
     // A loose extra that is broken does not make the thing itself broken.
     if (level === 0 && /\b(doos|verpakking|doosje|handleiding|box|dekseltje|klepje|knopje|lampje|schijf|hdd|harde schijf|disk|kabel|usb poort|poort|port)\s*(?:is|zijn|helaas|ook|ist)?\s*(?:helaas\s)?$/.test(before)) { found.push({ level: 1, quote: clip(raw, a, z) }); continue; }
+    if (level === 0 && /\b(de andere?|tweede|reserve|een van de \w+|1 van de \w+)\s*(?:\w*(?:accu|batterij|akku)\w*\s*)?(?:is|zijn|ist)?\s*(?:helaas\s)?$/.test(before) && /\b\w*(accu|accus|batterij|batterijen|akku|akkus)\b/.test(p.slice(Math.max(0, a - 400), a))) { found.push({ level: 1, quote: clip(raw, a, z) }); continue; }
     found.push({ level, quote: clip(raw, a, z), kind });
   }
   const bad = found.filter(x => x.level < 2).sort((x, y) => x.level - y.level)[0], marks = found.find(x => x.level === 2), good = found.filter(x => x.level > 2).sort((x, y) => x.level - y.level)[0];

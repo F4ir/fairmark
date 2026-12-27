@@ -2,8 +2,8 @@
 import { api, FIREFOX } from './shared.js';
 const e = encodeURIComponent;
 export const SEARCH = {
-  marktplaats: t => `https://www.marktplaats.nl/q/${e(t).replace(/%20/g, '+')}/`,
-  '2dehands': t => `https://www.2dehands.be/q/${e(t).replace(/%20/g, '+')}/`,
+  marktplaats: t => `https://www.marktplaats.nl/q/${e(t.replace(/\//g, ' ')).replace(/%20/g, '+')}/`,
+  '2dehands': t => `https://www.2dehands.be/q/${e(t.replace(/\//g, ' ')).replace(/%20/g, '+')}/`,
   tweakers: t => `https://tweakers.net/aanbod/zoeken/?keyword=${e(t)}`,
   pricewatch: t => `https://tweakers.net/pricewatch/zoeken/?keyword=${e(t)}`,
   ebay: t => `https://www.ebay.nl/sch/i.html?_nkw=${e(t).replace(/%20/g, '+')}`,

@@ -1,9 +1,12 @@
 // Which product is this, and is that other ad about the same one?
-import { BRANDS, STOP, COLORS, GENERIC, VARIANT, GLUED, PART, SOFTPART, WITH, FOR } from './words.js';
+import { BRANDS, STOP, COLORS, GENERIC, VARIANT, GLUED, PART, SOFTPART, WITH, FOR, HOMEY, WEAR, CALM, vague } from './words.js';
 
 export const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘`´]/g, "'").replace(/ß/g, 'ss');
 const UNIT = /^(pack|gb|tb|mb|gig|terabyte|gigabyte|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|inches|zoll|"|mm|cm|m|km|kg|gr|gram|l|ml|cl|dl|liter|ltr|fps|mp|megapixel|bit|jaar|jaren|maanden|maand|weken|dagen|years|year|jahre|euro|eur|x|st|stuks|stk|pcs|bay|bays|baai|core|cores|kerne|personen|persoons|delig|rpm|tpm|port|ports|poorts|ports|%)$/;
 const SPEC = /^(\d+([.,]\d+)?(gb|tb|mb|gig|mhz|ghz|hz|w|watt|v|volt|mah|ah|inch|zoll|mm|cm|km|kg|gr|gram|l|ml|cl|dl|liter|fps|mp|bit|st|bay|core|rpm|jaar|%|"|e|de|ste|nd|rd|th)|\d+x\d+(x\d+)?|\d{1,3}[xk]|x\d+|\d+[.,]\d+)$/;
+const dress0 = p => /\b(poppen|barbie|motor)\w*\b/.test(p);
+// What you can have several of: "3 zits", "4 stoelen", "14 karaat".
+const COUNTED = /^(zits|zit|zitter|zitters|deurs|lades|laden|karaat|krt|versnellingen|stoelen|krukken|planken|borden|kussens|treden|boeken|puzzels)$/;
 const YEAR = /^(19[5-9]\d|20[0-4]\d)$/;
 
 // A lens is its length and its opening: "50mm f/1.8", "24-70mm F2.8" become one word.
@@ -11,9 +14,16 @@ const GLASS = /\b(\d{1,3})(?:\s?-\s?(\d{2,3}))?\s?mm\b(?:\s*(?:f\s?\/?\s?|1\s?:\
 // "Canon 24-70" and "Sony 50 1.8": everybody leaves the mm out.
 const ZOOM = /\b(8|1[0-8]|2[0-8]|35|50|55|70|75|80|100|120|150|200)\s?-\s?(1[6-8]|2[0-8]|35|40|45|50|55|70|75|85|105|1[2-5]0|135|180|2[0147]0|250|300|350|400|450|500|600)\b(?!\s?mm|\s?-|[\d.,]*\d)/g, FIXED = /\b(\d{2,3})\s+(?=(?:f\s?\/?\s?)?(?:1\.[2478]|2\.8|3\.5|5\.6)\b)/g;
 const glass = s => CAM.test(s) ? s.replace(ZOOM, (m, a, b) => +b > +a ? `${a}-${b}mm` : m).replace(FIXED, '$1mm ').replace(GLASS, (m, a, b, f) => ` ${a}${b ? 'to' + b : ''}mm${f ? 'f' + f.replace(',', '.').replace(/\.0$/, '') : ''} `) : s;
+// 205/55 R16
+const TYRE = /^\d{3}z\d{2}r\d{2}$/;
 export const isLens = b => /^\d+(to\d+)?mm(f[\d.]+)?$/.test(b ?? '');
 // One name for things people write in different ways.
-const same = s => glass(s).replace(/\blevi'?s\b/g, 'levis')
+const same = s => glass(s)
+  // "7000 series": a whole family, from shavers to vacuum cleaners.
+  .replace(/\b\d{3,5}[\s-]series?\b|\bseries?\s\d{3,5}\b/g, ' ').replace(/\b(baby|newborn)[\s-]set\b/g, '$1set').replace(/\b\d+(?:[.,]\d+)?(?:\s?x\s?\d+(?:[.,]\d+)?){1,2}\s?(?:m|cm|meter)\b/g, ' ').replace(/\b\d\s?-?\s?in\s?-?\s?1\b/g, ' ').replace(/\b\d{2}\s?(?:-|tot|t\/m)\s?\d{2}(?=\s?(?:inch|"|cm\b))/g, ' ').replace(/\b(\d{3})\s?\/\s?(\d{2})\s?z?r\s?(\d{2})\b/g, '$1z$2r$3').replace(/(?<!\b(?:iphone|ipad|galaxy|pixel|series|serie|watch|pro|max|s|a)\s?)\b\d+\s*(?:t\/m|tm|tot en met)\s*\d+\b/g, ' ')
+  // "4/6/8/10" people and "160/180/200" cm: the sizes you can choose from.
+  .replace(/\b\d{1,3}(?:\s?\/\s?\d{1,3}){2,}\b/g, m => m.split('/').every(x => +x % 2 === 0 || +x % 5 === 0) ? ' ' : m).replace(/\bmaxi[\s-]cosi\b/g, 'maxicosi').replace(/\borange(?=\s+c\d)/g, 'orangebike')
+  .replace(/\blevi'?s\b/g, 'levis')
   .replace(/\b(g[a-z]{2,3})\s?(10[.,]8|12|14[.,]4|18|36)\s?v?(?:-li)?(?:\s?-\s?(\d{1,3})|\s(\d{2,3})(?!\s?(?:nm|ah|v\b|mm|x|w\b)))(?:\s?c)?\b/g, (m, a, b, c, d) => a + b + 'v' + (c ?? d))
   .replace(/\bplay\s*station\b/g, 'playstation').replace(/\bps\s?-?([1-5])\b/g, 'playstation $1').replace(/\bplaystation([1-5])\b/g, 'playstation $1')
   .replace(/\bplaystation\s*(?:[45]\s*)?vr(?:\s*([12]))?\b/g, (m, n) => 'psvr' + (n ?? (/5/.test(m) ? 2 : 1))).replace(/\bps\s?vr\s*([12])\b/g, 'psvr$1').replace(/\bair\s+pods?\b/g, 'airpods').replace(/\bmac\s+book\b/g, 'macbook').replace(/\bi\s+phone\b/g, 'iphone').replace(/\bmark\s+(i{1,3}|iv|[2-5])\b/g, (_, n) => ' mk' + ({ i: 1, ii: 2, iii: 3, iv: 4 }[n] ?? n))
@@ -29,7 +39,7 @@ export function tokens(title) {
 }
 // "x3" is three times something, but a VanMoof X3 and a ThinkPad X280 are not.
 const NAMED = (t, i) => /^x\d+$/.test(t[i]) && (t[i].length > 3 || i > 0 && (BRANDS.has(t[i - 1]) || /^(thinkpad|insta360|insta|bmw|lab|poco|nokia|lumix|zenfone|find)$/.test(t[i - 1]))) || /^1\de$/.test(t[i]) && t[i - 1] === 'iphone' || /^i\d$/.test(t[i]) && t[i - 1] === 'roomba' || t[i] === 'm2' && t.some(x => /^(macbook|ipad|imac|mac)$/.test(x)) || /^r[357]$/.test(t[i]) && (t[i - 1] === 'eos' || t[i - 1] === 'canon');
-const isSpec = (t, i) => !NAMED(t, i) && SPEC.test(t[i]) || YEAR.test(t[i]) || UNIT.test(t[i]) && i > 0 && /^\d+([.]\d+)?$/.test(t[i - 1]) || /^\d+([.]\d+)?$/.test(t[i]) && UNIT.test(t[i + 1] ?? '');
+const isSpec = (t, i) => !NAMED(t, i) && SPEC.test(t[i]) || YEAR.test(t[i]) || UNIT.test(t[i]) && i > 0 && /^\d+([.]\d+)?$/.test(t[i - 1]) || /^\d+([.]\d+)?$/.test(t[i]) && (UNIT.test(t[i + 1] ?? '') || COUNTED.test(t[i + 1] ?? '') || /^(maat|mt)$/.test(t[i - 1] ?? ''));
 
 function suffix(s) {
   const out = []; let r = s; while (r) { const g = GLUED.find(x => r.startsWith(x)); if (!g) { out.push(VARIANT.get(r) ?? '~' + r); break; } g === 'promax' ? out.push('pro', 'max') : out.push(VARIANT.get(g) ?? g); r = r.slice(g.length); }
@@ -94,7 +104,7 @@ export function inch(title, w) {
 // Sorts of machines that share one name: a KitchenAid Artisan is a mixer, but also a kettle.
 const TYPES = [/\bblender/, /waterkoker|kettle/, /foodprocessor|keukenrobot/, /broodrooster|toaster/, /keukenmachine|standmixer|keukenmixer|\bmixer/, /koffie|espresso/, /stofzuiger/, /wasmachine/, /droger/, /vaatwasser|afwasmachine/, /koelkast/, /vriezer/, /magnetron/, /kookplaat/, /airfryer/, /soundbar/, /printer/, /koptelefoon|headphone/, /oordop|earbud/, /strijk/];
 export const types = s => TYPES.flatMap((r, i) => r.test(plain(s)) ? [i] : []);
-const DULL = /^(slimme|smart|speakers?|luidsprekers?|stereopaar|\w*barbecue|barbeque|bbq|fietscomputer|console|consoles|armband|horloge|neon|bundel|bundle|pakket|wasmachine|stofzuiger|kinderwagen|combiwagen|body|keukenmachine|standmixer|keukenmixer|mixer|blender|waterkoker|foodprocessor|koffiemachine|espresso|espressomachine|koffiezetapparaat|volautomaat|volautomatische|nas|bluetooth|industry|leading|noise|canceling|cancelling|headphones|earbuds|schoenen|sneakers|weegschaal|ambiance|hard|disk|drive|harde|schijf|desktop|mechanical|keyboard|toetsenbord)$/;
+const DULL = /^(slimme|smart|speakers?|luidsprekers?|stereopaar|\w*barbecue|barbeque|bbq|fietscomputer|console|consoles|armband|horloge|neon|bundel|bundle|pakket|wasmachine|stofzuiger|kinderwagen|combiwagen|body|keukenmachine|standmixer|keukenmixer|mixer|blender|waterkoker|foodprocessor|koffiemachine|espresso|espressomachine|koffiezetapparaat|volautomaat|volautomatische|nas|bluetooth|industry|leading|noise|canceling|cancelling|headphones|earbuds|schoenen|sneakers|weegschaal|kinderwagens|ambiance|hard|disk|drive|harde|schijf|desktop|mechanical|keyboard|toetsenbord)$/;
 // "Steam Deck OLED 512GB - splinternieuw + SanDisk": the name comes first, and after a dash or a plus comes the rest. Not for games, films and Lego, where the real name often comes last.
 const PLAY = /^\W*(nintendo|switch|playstation|ps\s?\d|psp|xbox|wii|gameboy|game boy|lego|dvd|blu-?ray|boek|cd|lp|vinyl|pc game)\b/;
 function head(title, t, enough) {
@@ -110,37 +120,41 @@ export function read(title, more = {}) {
   const brandAt = t.findIndex(x => BRANDS.has(x)); let brand = brandAt >= 0 ? t[brandAt] : '';
   if (!brand && more.brand && BRANDS.has(plain(more.brand))) brand = plain(more.brand);
   let base = '', vars = [], from = -1, to = -1, number = false, pre = [];
-  const word = x => /^[a-z]{1,14}$/.test(x ?? '') && !STOP.has(x) && !COLORS.has(x) && !UNIT.test(x) && !VARIANT.has(x) && !PART.test(x);
-  const dress = /\b(jeans|broek|chino|pants|heren|dames|shirt|jas|trui)\b/.test(p), fam = i => /^\dx$/.test(t[i]) && i > 0 && (/^(fenix|quatix|tactix|epix|instinct|forerunner)$/.test(t[i - 1]) || word(t[i - 1]) && VARIANT.has(t[i + 1]) && t[i + 1] !== '+');
+  const home = HOMEY.test(p), word = x => /^[a-z]{1,24}$/.test(x ?? '') && !STOP.has(x) && !COLORS.has(x) && !UNIT.test(x) && !VARIANT.has(x) && !PART.test(x);
+  const dress = /\b(levis|levi's|wrangler|jeans|broek|chino|pants|heren|dames|shirt|jas|trui)\b/.test(p), fam = i => /^\dx$/.test(t[i]) && i > 0 && (/^(fenix|quatix|tactix|epix|instinct|forerunner)$/.test(t[i - 1]) || word(t[i - 1]) && VARIANT.has(t[i + 1]) && t[i + 1] !== '+');
   const code = i => isLens(t[i]) || fam(i) || /\d/.test(t[i]) && /[a-z]/.test(t[i]) && !isSpec(t, i) && (NAMED(t, i) || !GENERIC.test(t[i])) && !/^(e27|e14|gu10|gu5\.3|\d+x\d+[gt]b)$/.test(t[i]) && !(dress && /^[wl]\d{2}$/.test(t[i])) && !/^gen\d+$/.test(t[i]) && !/^mk\d$/.test(t[i]);
   // "Samsung 980 Pro voor PS5": what comes after "voor" is not what is for sale, as long as there is a brand in front of it.
   const cut = t.findIndex((x, i) => i > 1 && FOR.test(x) && t.slice(0, i).some(y => BRANDS.has(y)) && !t.slice(0, i).some((y, k) => PART.test(y) && !WITH.test(t[k - 1] ?? ''))), end = cut < 0 ? t.length : cut;
   for (let i = 0; i < end && !base; i++) {
     let c = '', a = i, b = i;
     if (/^i[3579]$/.test(t[i]) && /^\d{4,5}[a-z]*$/.test(t[i + 1] ?? '')) { c = t[i + 1]; b = i + 1; }
-    else if (code(i)) { c = t[i]; if (/^\d/.test(c) && !/^\d{5}/.test(c) && !isLens(c) && i && (/^[a-z]{1,4}$/.test(t[i - 1]) || /^\d{1,2}[a-z]{1,2}$/.test(c)) && word(t[i - 1]) && !BRANDS.has(t[i - 1])) { c = t[i - 1] + c; a = i - 1; } }
-    else if (/^\d{1,5}\+?$/.test(t[i]) && !isSpec(t, i) && i && (word(t[i - 1]) && (!BRANDS.has(t[i - 1]) || /^(playstation|airpods|oneplus|realme|honor|fairphone|xiaomi)$/.test(t[i - 1])) || i > 1 && t[i - 1].length > 2 && VARIANT.has(t[i - 1]) && (word(t[i - 2]) || t[i - 2] === 'air' && t[i - 1] === 'max'))) { c = t[i - 1] + t[i]; a = i - 1; }
+    else if (code(i)) { c = t[i]; if (/^\d/.test(c) && !/^\d{5}/.test(c) && !TYRE.test(c) && !isLens(c) && i && (/^[a-z]{1,4}$/.test(t[i - 1]) || /^\d{1,2}[a-z]{1,2}$/.test(c)) && word(t[i - 1]) && !BRANDS.has(t[i - 1])) { c = t[i - 1] + c; a = i - 1; } }
+    else if (/^\d{1,5}\+?$/.test(t[i]) && !isSpec(t, i) && !(home && vague([t[i - 1] ?? '']) && (+t[i] <= 12 || +t[i] >= 40 && +t[i] <= 400 && +t[i] % 5 === 0)) && i && (word(t[i - 1]) && (!BRANDS.has(t[i - 1]) || /^(playstation|airpods|oneplus|realme|honor|fairphone|xiaomi)$/.test(t[i - 1])) || i > 1 && t[i - 1].length > 2 && VARIANT.has(t[i - 1]) && (word(t[i - 2]) || t[i - 2] === 'air' && t[i - 1] === 'max'))) { c = t[i - 1] + t[i]; a = i - 1; }
     if (!c || c.length < 2) continue;
     const s = split(c); base = s.base; from = a; to = b; vars = uniq([...s.vars, ...after(t, b + 1)]);
     // "MacBook Air M1": here the word in front belongs to the model too.
     pre = t.slice(0, a).filter((x, k) => k && x.length > 1 && VARIANT.has(x) && word(t[k - 1]) && !BRANDS.has(x) && !/^(oled|evo)$/.test(x) && !/^\d{5}/.test(base)).map(x => VARIANT.get(x));
   }
-  // Lego counts in set numbers, wherever they are in the title.
-  if (brand === 'lego') { const i = t.findIndex(x => /^\d{4,6}$/.test(x) && !YEAR.test(x)); if (i >= 0) { base = t[i]; from = to = i; vars = []; pre = []; number = true; } }
+  // Lego and Playmobil count in set numbers, wherever they are in the title.
+  if (brand === 'lego' || brand === 'playmobil') { const i = t.findIndex(x => /^\d{4,6}$/.test(x) && !YEAR.test(x)); if (i >= 0) { base = t[i]; from = to = i; vars = []; pre = []; number = true; } }
   // A bare number after a brand: "Samsung 970 Evo", "Lego 75192".
   if (!base) for (let i = 1; i < t.length; i++) if (/^\d{3,6}\+?$/.test(t[i]) && !isSpec(t, i) && BRANDS.has(t[i - 1])) { const s = split(t[i]); base = s.base; from = to = i; number = true; vars = uniq([...s.vars, ...after(t, i + 1)]); break; }
   const names = uniq(t.filter((x, i) => word(x) && (i < from || from < 0) && !(i >= from && i <= to)).slice(0, 5));
   const stop = t.findIndex((x, i) => i > 1 && (/^(met|incl|inclusief|inkl|with|mit|voor|for|fur|wegens|vanwege|kleur|ophalen|bieden|jaar|maanden|oud|perfect|topstaat|nieuwstaat|zgan|ivm|omgeving|regio|maat)$/.test(x) || x === 'in' && !/^(games|boeken|cd-s)/.test(more.category ?? '')) && t.slice(0, i).filter(y => word(y)).length > (/^(wegens|vanwege|kleur|ophalen|bieden|jaar|maanden|oud|topstaat|ivm|omgeving|regio)$/.test(x) || x === 'in' && t[i + 1] === 'topstaat' ? 0 : 1)), lead0 = stop < 0 ? t : t.slice(0, stop), lead = base || /^(games|boeken|cd-s)/.test((more.category ?? '').split('/').at(-1)) || /^(boeken|cd-s)/.test(more.category ?? '') ? lead0 : head(title, lead0, h => h.filter(x => word(x) && !DULL.test(x)).length > 1), own = /^(airpods|ipad|iphone|macbook|imac|homepod|pencil)$/, dull = lead.filter(x => word(x) && !DULL.test(x)).length > 1;
   const words = base ? [] : [...new Set(lead.filter((x, i) => (word(x) || VARIANT.has(x) && i > 0 && (word(t[i - 1]) || VARIANT.has(t[i - 1])) && x.length > 1 || /^gen\d+$/.test(x)) && !isSpec(t, i) && !(dull && DULL.test(x)) && !(x === 'apple' && lead.some(y => own.test(y)))))].slice(0, 4);
+  // "Stokke Tripp Trapp stoel": with a brand and two names nobody needs the word chair, and half of the ads do not have it.
+  if (!base && brand && words.length > 3) { const i = words.findIndex(x => HOMEY.test(x) && vague([x])); if (i > 0) words.splice(i, 1); }
   if (!base && brandAt >= lead.length && words.length > 1 || base && brandAt > to && t.slice(to + 1, brandAt).includes('+')) brand = '';
   const f = base ? form(title) : null; let term = say({ t, brand, brandAt, base, vars, names, words, number, from, to, pre }); if (f && !term.includes(f.word)) term = term.replace(/ Mini$/, '') + ' ' + f.word;
   const comp = COMPUTER.test(p) && !nas && !/^(rtx|gtx|rx|ryzen|threadripper)/.test(base), inner = comp ? insides(title) : {}; const z = sizes(title, nas), nodisk = nas && NODISK.test(p);
   const whole = CHIP.test(base) && !number && isPc(title, base); if (whole) term += ' PC'; const size = inch(title, { base }); if (size && size >= 32) term += ` ${size} inch`; if (PI.test(p) && inner.ram && !/\d\s?gb/i.test(term)) term += ` ${inner.ram}GB`;
-  return { pi: PI.test(p), term, brand, base, vars, whole, comp, cpu: inner.cpu ?? null, ram: inner.ram ?? null, inch: size, types: base ? [] : types(title), form: f, desk: DESK.test(p), pre, names, words, number, nas, storage: nas ? null : z.best >= 16 ? z.best : null, disks: nas ? nodisk && !(z.total >= 60) ? 0 : z.total >= 60 ? z.total : null : null, tokens: t };
+  // "Arroyo C5": the C5 alone does not say which one, there is a Grenoble C5 as well.
+  const fore = base && !number && base.length < 5 && from > 0 && /^[a-z]{4,}$/.test(t[from - 1]) && word(t[from - 1]) && !BRANDS.has(t[from - 1]) && !KIND.test(t[from - 1]) ? t[from - 1] : '';
+  return { fore, tyre: TYRE.test(base), vague: !base && (vague(words, brand) || WEAR.test(p) && !dress0(p)), calm: CALM.test(p), pi: PI.test(p), term, brand, base, vars, whole, comp, cpu: inner.cpu ?? null, ram: inner.ram ?? null, inch: size, types: base ? [] : types(title), form: f, desk: DESK.test(p), pre, names, words, number, nas, storage: nas ? null : z.best >= 16 ? z.best : null, disks: nas ? nodisk && !(z.total >= 60) ? 0 : z.total >= 60 ? z.total : null : null, tokens: t };
 }
 
 // How people would type it in a search box.
-const NICE = { optiplex: 'OptiPlex', elitedesk: 'EliteDesk', prodesk: 'ProDesk', thinkcentre: 'ThinkCentre', elitebook: 'EliteBook', probook: 'ProBook', iphone: 'iPhone', ipad: 'iPad', imac: 'iMac', macbook: 'MacBook', airpods: 'AirPods', playstation: 'PlayStation', gopro: 'GoPro', oneplus: 'OnePlus', thinkpad: 'ThinkPad', ii: 'II', iii: 'III', iv: 'IV', oled: 'OLED', se: 'SE', xl: 'XL', xt: 'XT', xtx: 'XTX', fe: 'FE', nas: 'NAS', seriesx: 'Series X', seriess: 'Series S', onex: 'One X', ones: 'One S', ti: 'Ti', instathreesixty: 'Insta360', wdred: 'WD Red', wdblue: 'WD Blue', wdblack: 'WD Black', wdgreen: 'WD Green', wdpurple: 'WD Purple', wdgold: 'WD Gold' };
+const NICE = { optiplex: 'OptiPlex', elitedesk: 'EliteDesk', prodesk: 'ProDesk', thinkcentre: 'ThinkCentre', elitebook: 'EliteBook', probook: 'ProBook', iphone: 'iPhone', ipad: 'iPad', imac: 'iMac', macbook: 'MacBook', airpods: 'AirPods', playstation: 'PlayStation', gopro: 'GoPro', oneplus: 'OnePlus', thinkpad: 'ThinkPad', orangebike: 'Orange', maxicosi: 'Maxi-Cosi', ikea: 'IKEA', lego: 'Lego', ii: 'II', iii: 'III', iv: 'IV', oled: 'OLED', se: 'SE', xl: 'XL', xt: 'XT', xtx: 'XTX', fe: 'FE', nas: 'NAS', seriesx: 'Series X', seriess: 'Series S', onex: 'One X', ones: 'One S', ti: 'Ti', instathreesixty: 'Insta360', wdred: 'WD Red', wdblue: 'WD Blue', wdblack: 'WD Black', wdgreen: 'WD Green', wdpurple: 'WD Purple', wdgold: 'WD Gold' };
 const CAPS = /^(xxl|ef|rf|fe|efs|gsr|gsb|gbh|gws|gst|gop|gks|ucs|hp|lg|aeg|jbl|jvc|kef|tcl|dji|aoc|msi|ibm|htc|sram|smeg|qnap|eos|rtx|gtx|rx|qc|wh|wf|ssd|gpu|cpu)$/;
 const nice = w => NICE[w] ?? (/^gen\d+$/.test(w) ? w.slice(3) : CAPS.test(w) || /\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
 function say({ t, brand, brandAt, base, vars, names, words, number, from, to, pre }) {
@@ -148,11 +162,11 @@ function say({ t, brand, brandAt, base, vars, names, words, number, from, to, pr
   const out = [], kind = /^(nas|diskstation|server|serveur|netwerkschijf|laptop|telefoon|smartphone|computer|pc|draadloze|koptelefoon|camera|videokaart|gpu|nieuwste|console|spelcomputer|core|oled|qled|evo|tv|televisie|smart)$/;
   // The maker of a video card hardly matters for the price of the chip.
   if (brand && !(from <= brandAt && brandAt <= to) && !/^(rtx|gtx|rx)\d/.test(base)) out.push(brand);
-  if (!number && (base.length < 6 || /^series\d/.test(base) || isLens(base))) { const n = t.slice(0, from).filter(x => names.includes(x) && x !== brand && !kind.test(x)).slice(-1); out.push(...n); }
+  if (TYRE.test(base)) out.push(...t.filter(x => /banden$/.test(x)).slice(0, 1)); else if (!number && (base.length < 6 || /^series\d/.test(base) || isLens(base))) { const n = t.slice(0, from).filter(x => names.includes(x) && x !== brand && !kind.test(x)).slice(-1); out.push(...n); }
   out.push(...t.slice(0, from).filter(x => pre.includes(VARIANT.get(x)) && x.length > 1));
   const core = t.slice(from, to + 1), glue = core.length === 2 && /^(ds|rs|ts|tvs|wh|wf|rt|xm|qc|hd|sm|gt)$/.test(core[0]) ? [core.join('')] : core; out.push(...glue);
   let s = [...new Set(out)].map(nice).join(' ').replace(/^(.*\d)([A-Z]{3,})$/, (m, x, y) => GLUED.includes(y.toLowerCase()) ? x + y.toLowerCase() : m).replace(/^((?:RTX|GTX|RX) ?\d+)(TI|XTX?)$/, (m, x, y) => x + ' ' + nice(y.toLowerCase())).replace(/(\d)([A-Z]+)$/, (m, x, y) => /^(A|SE)$/.test(y) ? x + y.toLowerCase() : m);
-  s = s.replace(/\bX1(CARBON|YOGA|NANO|EXTREME|TABLET)\b/, (m, x) => 'X1 ' + x[0] + x.slice(1).toLowerCase()).replace(/(\d+)(?:TO(\d+))?MM(?:F([\d.]+))?/i, (m, x, y, z) => x + (y ? '-' + y : '') + 'mm' + (z ? ' ' + z : '')).replace(/\bTAB([SA]\d+)/, 'Tab $1').replace(/\bPSVR1\b/, 'PlayStation VR').replace(/\bENDER(\d)V(\d)/i, 'Ender $1 V$2').replace(/\b(G[A-Z]{2,3})([\d.]+)V(\d+)\b/, '$1 $2V-$3');
+  s = s.replace(/\bX1(CARBON|YOGA|NANO|EXTREME|TABLET)\b/, (m, x) => 'X1 ' + x[0] + x.slice(1).toLowerCase()).replace(/(\d+)(?:TO(\d+))?MM(?:F([\d.]+))?/i, (m, x, y, z) => x + (y ? '-' + y : '') + 'mm' + (z ? ' ' + z : '')).replace(/\bTAB([SA]\d+)/, 'Tab $1').replace(/\b(\d{3})Z(\d{2})R(\d{2})\b/, '$1/$2 R$3').replace(/\bPSVR1\b/, 'PlayStation VR').replace(/\bENDER(\d)V(\d)/i, 'Ender $1 V$2').replace(/\b(G[A-Z]{2,3})([\d.]+)V(\d+)\b/, '$1 $2V-$3');
   const has = split(core.join('').replace(/^i[3579](?=\d{4})/, '')).vars;
   for (const v of after(t, to + 1)) if (!has.includes(v)) s += v === '+' ? /\d$/.test(s) ? '+' : ' Plus' : /^i{2,3}$|^iv$/.test(v) && t.some(x => /^mk\d$/.test(x)) ? ' Mark ' + nice(v) : ' ' + (/^gen/.test(v) ? HP.test(t.join(' ')) ? 'G' : /ipad|airpods|pencil/.test(t.join(' ')) ? '' : 'Gen ' : '') + nice(v);
   return s;
@@ -161,7 +175,10 @@ function say({ t, brand, brandAt, base, vars, names, words, number, from, to, pr
 // "voor iPhone 13" says it is an accessory, "voor de kerst" does not.
 const known = (l, want) => { const x = l.find(y => !STOP.has(y) && !COLORS.has(y)); return !x || BRANDS.has(x) || /\d/.test(x) || (want?.tokens ?? []).includes(x) || VARIANT.has(x) || /^(o\.?a|diverse|verschillende|garmin|galaxy|serie|series|type)$/.test(x); };
 // Not the product, but something that belongs with it.
+// "PlayStation 4 / PS4 controller", "some PlayStation 4 games": it starts with the name of the console, but that is not what you get.
+const LONE = /^\W*(?:(?:een aantal|diverse|losse|originele|verschillende|\d+x?) )*(?:sony |microsoft |nintendo )?(?:(?:playstation|ps|xbox|switch)\s?(?:\d|one|series [xs])?[\s\/]*){1,2}(?:draadloze )?(?:controllers?|spel|spelen|spellen|games?)\b(?!\s*(?:console|pakket))/;
 export function part(title, want, info = {}) {
+  if (want?.base && LONE.test(plain(title)) && !LONE.test((want.tokens ?? []).join(' '))) { info.fixed = true; return 'part'; }
   const t = tokens(title), mine = new Set(want?.tokens ?? []), at = where(t, want); let linked = false;
   const p = plain(title);
   if (/\b(lege doos|alleen de? ?doos|alleen de verpakking|empty box|box only|only box|nur ovp|leere? (ovp|box|karton)|doos zonder)\b/.test(p) || /(?<!(?:\b(?:geen|zonder|no|without|ohne|in|met|incl|inclusief|en|originele|orginele|with|de|mit|geseald|gesealde|dichte|nieuwe|ongeopende)|[+&|,/])\s?)\b(?:doos|doosje|verpakking|box)\s*$/.test(p) && at.length && t.length < at.at(-1) + 6 && !mine.has('box')) return 'box';
@@ -213,6 +230,9 @@ const label = (want, vars) => ((/^[a-z]{1,3}\d/.test(want.base) ? want.base.toUp
 
 // "PlayStation 5 + Samsung 980 Pro": the product is only one thing in a bigger lot.
 const carried = (t, at, want) => { const w = t.slice(0, at), i = w.findLastIndex(x => WITH.test(x) && !/^(zonder|without|ohne|geen|no|x|w|extra)$/.test(x)); return i > 0 && w.slice(0, i).filter(x => /^[a-z][a-z\d]{2,}$/.test(x) && !STOP.has(x) && !COLORS.has(x) && !want.tokens.includes(x) && !KIND.test(x)).length >= 1; };
+const look = w => /^(rond|ovaal|vierkant|eiken|teak|noten|grenen|steiger|mango|glas|marmer|massief)/.exec(w.replace(/^ovale$/, 'ovaal').replace(/^massieve$/, 'massief').replace(/^glazen$/, 'glas'))?.[1] ?? (/^(leer|leren|leder|lederen)$/.test(w) ? 'leer' : /^(velvet|velours)$/.test(w) ? 'velvet' : /^(stof|stoffen)$/.test(w) ? 'stof' : '');
+// "stoelen" and "stoel", "jassen" and "jas".
+const single = w => /[^aeiou]s$/.test(w) && !/(ss|is|us)$/.test(w) ? single(w.slice(0, -1)) : /([bdfgklmnprst])\1en$/.test(w) ? w.slice(0, -3) : /en$/.test(w) && w.length > 5 ? w.slice(0, -2).replace(/z$/, 's').replace(/v$/, 'f') : w;
 // exact, maybe or other. With the reason, so the user can check it.
 // A video card or processor that sits in a whole computer is another thing.
 const CHIP = /^(rtx|gtx|rx|ryzen|threadripper|\d{4,5}(x3d|[a-z]{0,2})$)/, WHOLE = /\b(\w*pc'?s?|\w*laptop|desktop|computer|notebook|workstation|macbook|systeem|gamesysteem|gamebak|rig|omen|legion|barebone|setup)\b/;
@@ -238,6 +258,7 @@ export function match(want, title, text = '') {
       if (good.length < h.length || others) return { level: 'maybe', why: ['several'] };
       const size = want.form && form(title); if (size && size.size !== want.form.size) return { level: 'other', why: ['variant', label(want, mine) + ' ' + size.word] };
       if (want.pre.length && !want.pre.every(v => t.some(x => VARIANT.get(x) === v))) { const rival = t.find((x, i) => i && x.length > 1 && VARIANT.has(x) && !want.vars.includes(VARIANT.get(x)) && (want.names.includes(t[i - 1]))); return rival ? { level: 'other', why: ['variant', rival] } : { level: 'maybe', why: ['family'] }; }
+      if (want.fore && !t.includes(want.fore)) { const x = t[h[0].at - 1] ?? ''; if (/^[a-z]{4,}$/.test(x) && !STOP.has(x) && !COLORS.has(x) && !BRANDS.has(x) && !VARIANT.has(x) && !PART.test(x) && !KIND.test(x) && !HOMEY.test(x) && !/fiets$|^(elite|premium|comfort|sport|dames|heren|urban|limited|special)$/.test(x)) return { level: 'other', why: ['variant', x] }; }
       if (short && !family) return { level: 'maybe', why: ['family'] };
       const x = hits(tokens(text), want).map(y => ({ ...y, vars: bare(y.vars, want.desk) })); if (x.length && !x.some(y => eq(y.vars, mine)) && !x.some(y => !y.vars.length)) return { level: 'maybe', why: ['textother', label(want, x[0].vars)] };
       if (carried(t, h[0].at, want)) return { level: 'maybe', why: ['bundle'] };
@@ -258,6 +279,9 @@ export function match(want, title, text = '') {
     return { level: 'other', why: ['model'] };
   }
   if (!want.words.length) return { level: 'other', why: ['model'] };
+  // "rond" and "ronde", "eiken" and "eikenhouten" say the same.
+  for (let i = 0; i < t.length; i++) if (!want.words.includes(t[i])) { const k = look(t[i]), w = k && want.words.find(x => look(x) === k && !t.includes(x)); if (w) t[i] = w; }
+  let number = false; for (let i = 0; i < t.length; i++) if (t[i].length > 4 && !want.words.includes(t[i])) { const w = want.words.find(x => x.length > 4 && !t.includes(x) && single(x) === single(t[i])); if (w) { t[i] = w; number = true; } }
   if (want.types?.length) { const k = types(title); if (k.length && !k.some(x => want.types.includes(x))) return { level: 'other', why: ['model'] }; }
   const glued = t.join(''), found = want.words.filter(w => t.includes(w) || w.length > 2 && t.some(x => x.startsWith(w) && /^\d/.test(x.slice(w.length))) || w.length > 4 && glued.includes(w)), last = Math.max(...want.words.map(w => t.lastIndexOf(w)));
   const mine = new Set(want.words), extra = t.filter((x, i) => i > 0 && !mine.has(x) && (VARIANT.has(x) && x.length > 1 || /^gen\d+$/.test(x)) && mine.has(t[i - 1]) && !want.tokens.includes(x));
@@ -265,8 +289,9 @@ export function match(want, title, text = '') {
     if (extra.length && extra.every(x => /^gen/.test(x))) return { level: 'maybe', why: ['family'] };
     if (extra.length) return { level: 'other', why: ['variant', extra[0]] };
     if (/^(\d|1\d)$/.test(t[last + 1] ?? '') && !isSpec(t, last + 1) && !want.tokens.includes(t[last + 1]) && !(t[last - 1] === 'ipad' && want.tokens.includes('keyboard'))) return { level: 'other', why: ['variant', want.words.at(-1) + ' ' + t[last + 1]] };
+    const end = want.words.at(-1), next = !want.base && want.words.length > 1 && !t.includes(end) && t.map(x => x.startsWith(end) && x.slice(end.length)).find(x => /^\d$/.test(x || '')); if (next && !want.tokens.includes(end + next)) return { level: 'other', why: ['variant', `${end} ${next}`] };
     if (want.words.length > 1 && carried(t, where(t, want)[0] ?? 0, want)) return { level: 'maybe', why: ['bundle'] };
-    return { level: want.words.length > 1 || /^wd[a-z]+$/.test(want.words[0] ?? '') ? 'exact' : 'maybe', why: want.words.length > 1 || /^wd[a-z]+$/.test(want.words[0] ?? '') ? null : ['vague'] };
+    const clear = (want.words.length > 1 || want.vague || /^wd[a-z]+$/.test(want.words[0] ?? '')) && !number; return { level: clear ? 'exact' : 'maybe', why: clear ? null : [number ? 'words' : 'vague'] };
   }
   // "Switch OLED": everybody knows who makes it.
   if (found.length > 1 && found.length === want.words.length - 1 && !extra.length && /^(nintendo|apple|valve|microsoft)$/.test(want.words.find(w => !found.includes(w))) && !t.some(x => BRANDS.has(x)) && !(/^(\d|1\d)$/.test(t[last + 1] ?? '') && !isSpec(t, last + 1) && !want.tokens.includes(t[last + 1]))) return carried(t, where(t, want)[0] ?? 0, want) ? { level: 'maybe', why: ['bundle'] } : { level: 'exact', why: null };
@@ -284,7 +309,8 @@ export function differs(want, got) {
   if (want.storage && got.storage && !want.desk && Math.abs(want.storage - got.storage) > Math.max(want.storage, got.storage) * .07) return ['storage', got.storage];
   return c ? ['cpu', got.cpu, 'more'] : r ? ['ram', got.ram, 'more'] : null;
 }
-export const several = title => { const m = /(?:\b(\d)x\s*(?:[-|)]|$)|\b(?:stereo\s?paar)\b|(?:^|\b(?:van|partij|totaal|nog|nieuwe|keurige|mooie)\s|[,(|:-]\s*)(\d{1,3})\s?x(?=[\s),]|$)|\b(\d{1,3})\s?(?:stuks|st\.?|stk|pcs)\b|\bset van (\d+)|\bpartij\b|\blot of (\d+)|\b(twee|drie|vier|vijf)\b)/.exec(plain(title).replace(/\d+\s*x\s*\d+([.,]\d+)?\s*(tb|gb|mb|ghz|mhz|mm|cm|w\b|"|usb|hdmi|bay|1g|2\.5g|10g)?\S*/g, ' ').replace(/\d+\s?x\s*(usb|hdmi|bay|lan|sata|sd|ddr|m\.?2|nvme|hdd|ssd|thunderbolt|displayport|dp)/g, ' ')); if (!m) return 0; return +(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]) || ({ twee: 2, drie: 3, vier: 4, vijf: 5 }[m[6]] ?? 2); };
+const COUNT = /^\W*(\d{1,2})\s+(?:[a-z]+\s+){0,3}?\w*(?:stoelen|krukken|fauteuils|lampen|borden|glazen|mokken|kopjes|kussens|banden|velgen|planken|tafels|kasten|boeken|puzzels|jassen|broeken|shirts)\b/;
+export const several = title => { const c = COUNT.exec(plain(title)); if (c && +c[1] > 1) return +c[1]; const m = /(?:\b(\d)x\s*(?:[-|)]|$)|\b(?:stereo\s?paar)\b|(?:^|\b(?:van|partij|totaal|nog|nieuwe|keurige|mooie)\s|[,(|:-]\s*)(\d{1,3})\s?x(?=[\s),]|$)|\b(\d{1,3})\s?(?:stuks|st\.?|stk|pcs)\b|\bset van (\d+)|\bpartij\b|\blot of (\d+)|\b(twee|drie|vier|vijf)\b)/.exec(plain(title).replace(/\d+\s*x\s*\d+([.,]\d+)?\s*(tb|gb|mb|ghz|mhz|mm|cm|w\b|"|usb|hdmi|bay|1g|2\.5g|10g)?\S*/g, ' ').replace(/\d+\s?x\s*(usb|hdmi|bay|lan|sata|sd|ddr|m\.?2|nvme|hdd|ssd|thunderbolt|displayport|dp)/g, ' ')); if (!m) return 0; return +(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]) || ({ twee: 2, drie: 3, vier: 4, vijf: 5 }[m[6]] ?? 2); };
 // "Ik zoek er een" in the text, but not "zoekt een nieuwe eigenaar".
 export const asks = text => /^\s*(?:(?:hallo|hoi|beste|goedendag)\b[^.!?]{0,20}?)?[,!.\s]*(?:gezocht\b|(?:ik\s+(?:ben\s+)?|wij\s+|we\s+)?(?:op\s+)?zoek(?:en)?\s+(?:naar\s+)?(?:er\s+een|een|iemand)\b(?!\s+(?:nieuwe?|goede?|ander|leuke?|lieve?|fijne?)\s+(?:eigenaar|baasje|huis|huisje|thuis|koper|plek\w*|bestemming|adres)))|^\s*(?:bonjour[,!\s]*)?(?:je\s+)?(?:re)?cherche\b|\bqui\s+en\s+a\s+un\b|\bwie heeft er\b[^.!?]{0,40}\bte koop\b/.test(plain(text));
-export const wanted = title => /^\s*(je cherche|cherche|recherche|gezocht|gevraagd|gez\b|wanted|suche|gesucht|zoek\b|ik zoek|wtb|te koop gevraagd|inkoop|te huur|huur\b|verhuur)|\bhuren\b|\b(gezocht|gevraagd|gesucht|te huur)\s*(!|$|[|:\/-])|\bwij kopen\b|\b(wilt u|wil je)\b.*\bverkopen\b|\bverkopen\s*\?/.test(plain(title));
+export const wanted = title => /^\s*(je cherche|cherche|recherche|gezocht|gevraagd|gez\b|verkoop (?:jouw|je|uw)\b|wanted|suche|gesucht|zoek\b|ik zoek|wtb|te koop gevraagd|inkoop|te huur|huur\b|verhuur)|\bhuren\b|\b(gezocht|gevraagd|gesucht|te huur)\s*(!|$|[|:\/-])|\bwij kopen\b|\b(wilt u|wil je)\b.*\bverkopen\b|\bverkopen\s*\?/.test(plain(title));
